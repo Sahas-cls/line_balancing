@@ -18,6 +18,48 @@ npm run db:seed                  # factories, lines, styles, machine types, OBD 
 npm run dev                      # API on :4000, web on http://localhost:5173 (Vite proxies /api)
 ```
 
+MySQL must use **InnoDB** (foreign keys and transactions). In WAMP, add `default-storage-engine=InnoDB` under
+`[mysqld]` in `my.ini` and restart MySQL.
+
+## Docker deployment (test server)
+
+Three containers, started together by `docker-compose.yml`:
+
+| Service | Image | What it does |
+|---|---|---|
+| `web` | `web/Dockerfile` (nginx) | Serves the React build and forwards `/api` to the API. The only published port. |
+| `api` | `api/Dockerfile` (Node 22) | Applies pending Prisma migrations on every start, then runs the API. Internal only. |
+| `db` | `mysql:8.4` | InnoDB, utf8mb4. Data in the `db-data` volume. Internal only. |
+
+```bash
+cp .env.docker.example .env      # set MYSQL_PASSWORD and MYSQL_ROOT_PASSWORD; WEB_PORT defaults to 8080
+docker compose up -d --build     # build images, start, wait for MySQL, migrate
+docker compose ps                # all three should be "healthy"
+# open http://<server>:8080
+```
+
+Day to day:
+
+```bash
+docker compose logs -f api               # API and migration output
+git pull && docker compose up -d --build # deploy a new version (migrations run on start)
+docker compose down                      # stop; data stays in the db-data volume
+docker compose down -v                   # stop AND delete the database (test reset)
+```
+
+The database starts empty apart from operation grades A, B and C. Create factories and lines, then use
+**Skill matrix → Import Excel**. To copy a local database instead:
+
+```bash
+mysqldump -u root line_balancing > dump.sql   # on the dev machine (WAMP)
+docker compose exec -T db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" line_balancing' < dump.sql
+```
+
+Notes:
+- Migrations live in `api/prisma/migrations/` and must be committed (`.gitignore` excludes other `*.sql`).
+- Behind HTTPS or a different host name, set `PUBLIC_URL` in `.env`.
+- `.env` holds the database passwords: never commit it.
+
 ## Master setup: how the pages are built
 
 Each master is **one config file**. A factory on each side turns it into a full page or a full REST resource.
