@@ -23,42 +23,53 @@ MySQL must use **InnoDB** (foreign keys and transactions). In WAMP, add `default
 
 ## Docker deployment (test server)
 
-Three containers, started together by `docker-compose.yml`:
+Two containers, started together by `docker-compose.yml`. MySQL is **not** in Docker: the API uses the MySQL
+service already running on the host machine.
 
 | Service | Image | What it does |
 |---|---|---|
 | `web` | `web/Dockerfile` (nginx) | Serves the React build and forwards `/api` to the API. The only published port. |
 | `api` | `api/Dockerfile` (Node 22) | Applies pending Prisma migrations on every start, then runs the API. Internal only. |
-| `db` | `mysql:8.4` | InnoDB, utf8mb4. Data in the `db-data` volume. Internal only. |
 
 ```bash
-cp .env.docker.example .env      # set MYSQL_PASSWORD and MYSQL_ROOT_PASSWORD; WEB_PORT defaults to 8080
-docker compose up -d --build     # build images, start, wait for MySQL, migrate
-docker compose ps                # all three should be "healthy"
+cp .env.docker.example .env      # set DATABASE_URL; WEB_PORT defaults to 8080
+docker compose up -d --build     # build images, start, migrate the host database
+docker compose ps                # both should be "healthy"
 # open http://<server>:8080
 ```
+
+`DATABASE_URL` points at the host as `host.docker.internal`, e.g.
+`mysql://lineiq:<password>@host.docker.internal:3306/line_balancing`. Inside a container, `localhost` is the
+container itself, not the host. The host's MySQL must:
+
+- listen on the network, not only 127.0.0.1 (`bind-address = 0.0.0.0` or `*` in `my.ini` / `my.cnf`)
+- use **InnoDB** (`default-storage-engine=InnoDB` under `[mysqld]`)
+- have a user that may connect from the Docker network. An account limited to `localhost` (WAMP's
+  `root@localhost`) can be refused. A dedicated account is better:
+
+```sql
+CREATE USER 'lineiq'@'%' IDENTIFIED BY '<strong password>';
+GRANT ALL PRIVILEGES ON line_balancing.* TO 'lineiq'@'%';
+```
+
+URL-encode special characters in the password (`@` -> `%40`, `#` -> `%23`, `:` -> `%3A`). If port 3306 is
+reachable from other machines, limit it in the firewall.
 
 Day to day:
 
 ```bash
 docker compose logs -f api               # API and migration output
 git pull && docker compose up -d --build # deploy a new version (migrations run on start)
-docker compose down                      # stop; data stays in the db-data volume
-docker compose down -v                   # stop AND delete the database (test reset)
+docker compose down                      # stop; the data is in the host MySQL and is not touched
 ```
 
-The database starts empty apart from operation grades A, B and C. Create factories and lines, then use
-**Skill matrix → Import Excel**. To copy a local database instead:
-
-```bash
-mysqldump -u root line_balancing > dump.sql   # on the dev machine (WAMP)
-docker compose exec -T db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" line_balancing' < dump.sql
-```
+Migrations are applied to the host database on every start, so back it up (`mysqldump`) before deploying a
+version with new migrations.
 
 Notes:
 - Migrations live in `api/prisma/migrations/` and must be committed (`.gitignore` excludes other `*.sql`).
 - Behind HTTPS or a different host name, set `PUBLIC_URL` in `.env`.
-- `.env` holds the database passwords: never commit it.
+- `.env` holds the database password: never commit it.
 
 ## Master setup: how the pages are built
 

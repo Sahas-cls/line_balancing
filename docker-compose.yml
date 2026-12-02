@@ -1,35 +1,13 @@
-# LineIQ test deployment: MySQL + API + web (nginx).
+# LineIQ test deployment: API + web (nginx). MySQL is NOT in Docker: the API uses the MySQL server
+# already running on the host machine (the main MySQL service).
 #
-#   cp .env.docker.example .env     # then set the passwords
+#   cp .env.docker.example .env     # then set DATABASE_URL
 #   docker compose up -d --build
 #   open http://<server>:8080       (WEB_PORT)
 #
-# Only the web container is published. The API and MySQL are reachable inside the compose network only.
+# Only the web container is published. The API is reachable inside the compose network only.
 
 services:
-  db:
-    image: mysql:8.4
-    restart: unless-stopped
-    environment:
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-line_balancing}
-      MYSQL_USER: ${MYSQL_USER:-lineiq}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
-      TZ: ${TZ:-Asia/Colombo}
-    # InnoDB is required (foreign keys, transactions); utf8mb4 matches the migrations.
-    command:
-      - --default-storage-engine=InnoDB
-      - --character-set-server=utf8mb4
-      - --collation-server=utf8mb4_unicode_ci
-    volumes:
-      - db-data:/var/lib/mysql
-    healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 30s
-
   api:
     build:
       context: .
@@ -39,13 +17,14 @@ services:
     environment:
       NODE_ENV: production
       PORT: 4000
-      DATABASE_URL: mysql://${MYSQL_USER:-lineiq}:${MYSQL_PASSWORD}@db:3306/${MYSQL_DATABASE:-line_balancing}
+      # Host MySQL. "host.docker.internal" is the machine Docker runs on (see extra_hosts below).
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
       # The browser talks to nginx on the same origin; this only matters if the API is called directly.
       CORS_ORIGIN: ${PUBLIC_URL:-http://localhost:8080}
       TZ: ${TZ:-Asia/Colombo}
-    depends_on:
-      db:
-        condition: service_healthy
+    # Makes host.docker.internal resolve to the host on Linux too (Docker Desktop already provides it).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   web:
     build:
@@ -58,6 +37,3 @@ services:
     depends_on:
       api:
         condition: service_healthy
-
-volumes:
-  db-data:
