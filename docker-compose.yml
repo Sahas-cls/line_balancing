@@ -1,0 +1,63 @@
+# LineIQ test deployment: MySQL + API + web (nginx).
+#
+#   cp .env.docker.example .env     # then set the passwords
+#   docker compose up -d --build
+#   open http://<server>:8080       (WEB_PORT)
+#
+# Only the web container is published. The API and MySQL are reachable inside the compose network only.
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-line_balancing}
+      MYSQL_USER: ${MYSQL_USER:-lineiq}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+      TZ: ${TZ:-Asia/Colombo}
+    # InnoDB is required (foreign keys, transactions); utf8mb4 matches the migrations.
+    command:
+      - --default-storage-engine=InnoDB
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    image: lineiq-api:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: mysql://${MYSQL_USER:-lineiq}:${MYSQL_PASSWORD}@db:3306/${MYSQL_DATABASE:-line_balancing}
+      # The browser talks to nginx on the same origin; this only matters if the API is called directly.
+      CORS_ORIGIN: ${PUBLIC_URL:-http://localhost:8080}
+      TZ: ${TZ:-Asia/Colombo}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    image: lineiq-web:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  db-data:

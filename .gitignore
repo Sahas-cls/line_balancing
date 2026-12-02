@@ -155,3 +155,18 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# ---------------------------------------------------------------------------
+# LineIQ project rules (keep below the template: the "!" exceptions must come last)
+# ---------------------------------------------------------------------------
+
+# Docker compose settings template (real values go in .env, which stays ignored)
+!.env.docker.example
+
+# SQL files are local dumps by default...
+*.sql
+# ...but Prisma migrations must be committed: the database is built from them.
+!api/prisma/migrations/**/*.sql
+
+# Local database backups (contain real operator data)
+db-backups/

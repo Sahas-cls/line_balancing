@@ -1,0 +1,230 @@
+// LineIQ: master data. Every master is soft-deleted (deleted_at) so plans and history keep their references.
+// Business codes (factory code, style number, EPF, op number, machine code) are unique and fixed once created.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+/// Plants that own production lines.
+model Factory {
+  id        Int       @id @default(autoincrement())
+  code      String    @unique @db.VarChar(20)
+  name      String    @db.VarChar(120)
+  location  String?   @db.VarChar(120)
+  // ieManager String?   @map("ie_manager") @db.VarChar(120)
+  isActive  Boolean   @default(true) @map("is_active")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+  lines     Line[]
+
+  @@index([deletedAt])
+  @@map("factories")
+}
+
+/// Sewing lines, the factory they belong to and the style they are running.
+model Line {
+  id             Int        @id @default(autoincrement())
+  code           String     @unique @db.VarChar(20)
+  name           String     @db.VarChar(60)
+  factoryId      Int        @map("factory_id")
+  supervisor     String?    @db.VarChar(120)
+  currentStyleId Int?       @map("current_style_id")
+  isActive       Boolean    @default(true) @map("is_active")
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @updatedAt @map("updated_at")
+  deletedAt      DateTime?  @map("deleted_at")
+  factory        Factory    @relation(fields: [factoryId], references: [id], onDelete: Restrict)
+  currentStyle   Style?     @relation(fields: [currentStyleId], references: [id], onDelete: SetNull)
+  operators      Operator[]
+
+  @@index([factoryId])
+  @@index([currentStyleId])
+  @@index([deletedAt])
+  @@map("lines")
+}
+
+/// A garment style. Its operations are the operation bulletin (OB) the optimiser balances.
+model Style {
+  id          Int         @id @default(autoincrement())
+  code        String      @unique @db.VarChar(30)
+  product     String?     @db.VarChar(120)
+  buyer       String?     @db.VarChar(80)
+  description String?     @db.VarChar(255)
+  isActive    Boolean     @default(true) @map("is_active")
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+  deletedAt   DateTime?   @map("deleted_at")
+  operations  Operation[]
+  lines       Line[]
+
+  @@index([deletedAt])
+  @@map("styles")
+}
+
+/// Machine types and manual workplaces (helper, press or check table).
+model MachineType {
+  id          Int         @id @default(autoincrement())
+  code        String      @unique @db.VarChar(20)
+  name        String      @db.VarChar(120)
+  stitchClass String?     @map("stitch_class") @db.VarChar(10)
+  isManual    Boolean     @default(false) @map("is_manual")
+  isActive    Boolean     @default(true) @map("is_active")
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+  deletedAt   DateTime?   @map("deleted_at")
+  operations  Operation[]
+  operatorSkills OperatorMachineSkill[]
+  skillHistory   SkillRatingHistory[]
+
+  @@index([deletedAt])
+  @@map("machine_types")
+}
+
+/// One sewing operation of a style, in sewing order.
+model Operation {
+  id            Int         @id @default(autoincrement())
+  styleId       Int         @map("style_id")
+  opNo          String      @map("op_no") @db.VarChar(20)
+  seq           Int
+  name          String      @db.VarChar(160)
+  section       String?     @db.VarChar(40)
+  machineTypeId Int         @map("machine_type_id")
+  smv           Decimal     @db.Decimal(8, 4)
+  requiredGrade String?     @map("required_grade") @db.VarChar(2)
+  workAid       String?     @map("work_aid") @db.VarChar(120)
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+  deletedAt     DateTime?   @map("deleted_at")
+  style         Style       @relation(fields: [styleId], references: [id], onDelete: Restrict)
+  machineType   MachineType @relation(fields: [machineTypeId], references: [id], onDelete: Restrict)
+
+  @@unique([styleId, opNo])
+  @@index([machineTypeId])
+  @@index([deletedAt])
+  @@map("operations")
+}
+
+enum OperatorKind {
+  ROSTER
+  FLOATER
+  TRAINEE
+}
+
+/// Everyone who can be planned on a line. EPF numbers come from HR and are never generated.
+model Operator {
+  id        Int          @id @default(autoincrement())
+  epf       String       @unique @db.VarChar(20)
+  name      String       @db.VarChar(120)
+  callingName String     @db.VarChar(70) @map("calling_name")
+  grade     String       @db.VarChar(3)
+  kind      OperatorKind @default(ROSTER)
+  lineId    Int          @map("line_id")
+  isActive  Boolean      @default(true) @map("is_active")
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
+  deletedAt DateTime?    @map("deleted_at")
+  line      Line         @relation(fields: [lineId], references: [id], onDelete: Restrict)
+  machineSkills   OperatorMachineSkill[]
+  operationSkills OperatorOperationSkill[]
+  skillHistory    SkillRatingHistory[]
+
+  @@index([lineId])
+  @@index([deletedAt])
+  @@map("operators")
+}
+
+/// Skill-matrix operation grades (A, B, C…). Each grade groups skill operations.
+model OperationGrade {
+  id         Int              @id @default(autoincrement())
+  code       String           @unique @db.VarChar(5)
+  name       String           @db.VarChar(60)
+  sortOrder  Int              @default(0) @map("sort_order")
+  isActive   Boolean          @default(true) @map("is_active")
+  createdAt  DateTime         @default(now()) @map("created_at")
+  updatedAt  DateTime         @updatedAt @map("updated_at")
+  deletedAt  DateTime?        @map("deleted_at")
+  operations SkillOperation[]
+
+  @@index([deletedAt])
+  @@map("operation_grades")
+}
+
+/// A generic operation family rated in the skill matrix (not a style's bulletin operation).
+model SkillOperation {
+  id        Int                      @id @default(autoincrement())
+  gradeId   Int                      @map("grade_id")
+  name      String                   @db.VarChar(160)
+  sortOrder Int                      @default(0) @map("sort_order")
+  isActive  Boolean                  @default(true) @map("is_active")
+  createdAt DateTime                 @default(now()) @map("created_at")
+  updatedAt DateTime                 @updatedAt @map("updated_at")
+  deletedAt DateTime?                @map("deleted_at")
+  grade     OperationGrade           @relation(fields: [gradeId], references: [id], onDelete: Restrict)
+  ratings   OperatorOperationSkill[]
+  history   SkillRatingHistory[]
+
+  @@unique([gradeId, name])
+  @@index([deletedAt])
+  @@map("skill_operations")
+}
+
+/// Current machine skill level (1–4) of an operator. No row means no skill.
+model OperatorMachineSkill {
+  id            Int         @id @default(autoincrement())
+  operatorId    Int         @map("operator_id")
+  machineTypeId Int         @map("machine_type_id")
+  level         Int         @db.TinyInt
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+  operator      Operator    @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+  machineType   MachineType @relation(fields: [machineTypeId], references: [id], onDelete: Restrict)
+
+  @@unique([operatorId, machineTypeId])
+  @@index([machineTypeId])
+  @@map("operator_machine_skills")
+}
+
+/// Current operation skill level (1–4) of an operator. No row means no skill.
+model OperatorOperationSkill {
+  id               Int            @id @default(autoincrement())
+  operatorId       Int            @map("operator_id")
+  skillOperationId Int            @map("skill_operation_id")
+  level            Int            @db.TinyInt
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+  operator         Operator       @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+  skillOperation   SkillOperation @relation(fields: [skillOperationId], references: [id], onDelete: Restrict)
+
+  @@unique([operatorId, skillOperationId])
+  @@index([skillOperationId])
+  @@map("operator_operation_skills")
+}
+
+enum SkillSource {
+  GRID
+  IMPORT
+}
+
+/// Every change of a skill level. Exactly one of machineTypeId / skillOperationId is set. A null level means blank.
+model SkillRatingHistory {
+  id               Int             @id @default(autoincrement())
+  operatorId       Int             @map("operator_id")
+  machineTypeId    Int?            @map("machine_type_id")
+  skillOperationId Int?            @map("skill_operation_id")
+  oldLevel         Int?            @map("old_level") @db.TinyInt
+  newLevel         Int?            @map("new_level") @db.TinyInt
+  source           SkillSource     @default(GRID)
+  changedAt        DateTime        @default(now()) @map("changed_at")
+  operator         Operator        @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+  machineType      MachineType?    @relation(fields: [machineTypeId], references: [id], onDelete: Restrict)
+  skillOperation   SkillOperation? @relation(fields: [skillOperationId], references: [id], onDelete: Restrict)
+
+  @@index([operatorId, changedAt])
+  @@index([machineTypeId])
+  @@index([skillOperationId])
+  @@map("skill_rating_history")
+}
