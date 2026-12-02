@@ -12,13 +12,13 @@
  * List state lives in the URL (?q= &page= &size= &sort= &dir= + filters), so Back, refresh and shared links
  * keep the same view. Paging, search and sorting run on the server (/api/master/<resource>).
  */
-import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, ArrowUpDown, Pencil, Plus, RotateCw, Search, Trash2 } from 'lucide-react';
 import clsx from 'clsx';
 import { EmptyState, PageHeader, Spinner } from '@/components/ui';
-import { Pagination } from '@/components/Pagination';
+import { PAGE_SIZES, Pagination } from '@/components/Pagination';
 import { errorMessage } from '@/lib/api';
 import { plural } from '@/lib/format';
 import { MasterTabs } from './MasterTabs';
@@ -26,15 +26,56 @@ import { MasterFormModal } from './MasterForm';
 import { DeleteDialog } from './DeleteDialog';
 import { masterApi, masterKeys } from './master-api';
 import { masterPath } from './nav';
-import { DEFAULT_PAGE_SIZE, useListState } from './list-state';
-import type { MasterConfig, MasterRow, Option } from './types';
+import type { FilterDef, MasterConfig, MasterRow, Option } from './types';
+
+const DEFAULT_PAGE_SIZE = 25;
+
+const positiveInt = (raw: string | null, fallback: number) => {
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : fallback;
+};
+
+type Patch = Record<string, string | number | null | undefined>;
+
+/** Reads and writes the list state in the URL. Any change other than the page itself returns to page 1. */
+function useListState(filterDefs: FilterDef[]) {
+  const [params, setParams] = useSearchParams();
+  const size = positiveInt(params.get('size'), DEFAULT_PAGE_SIZE);
+  const state = {
+    q: params.get('q') ?? '',
+    page: positiveInt(params.get('page'), 1),
+    pageSize: (PAGE_SIZES as readonly number[]).includes(size) ? size : DEFAULT_PAGE_SIZE,
+    sort: params.get('sort') ?? '',
+    dir: params.get('dir') === 'desc' ? ('desc' as const) : ('asc' as const),
+    filters: Object.fromEntries(filterDefs.map((f) => [f.param, params.get(f.param) ?? ''])) as Record<string, string>,
+  };
+
+  const patch = useCallback(
+    (changes: Patch) =>
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          for (const [k, v] of Object.entries(changes)) {
+            if (v == null || v === '') next.delete(k);
+            else next.set(k, String(v));
+          }
+          if (!('page' in changes)) next.delete('page');
+          if (next.get('page') === '1') next.delete('page');
+          return next;
+        },
+        { replace: true },
+      ),
+    [setParams],
+  );
+
+  return { ...state, patch };
+}
 
 export function createMasterPage<T extends MasterRow>(cfg: MasterConfig<T>): ComponentType {
   const filterDefs = cfg.filters ?? [];
-  const filterParams = filterDefs.map((f) => f.param);
 
   function MasterPage() {
-    const list = useListState(filterParams);
+    const list = useListState(filterDefs);
     const { q, page, pageSize, sort, dir, filters, patch } = list;
 
     /* ----- filters (options for each filter's select) ----- */
