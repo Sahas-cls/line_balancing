@@ -1,0 +1,13 @@
+# Keep the build context small and free of secrets and local data.
+**/node_modules
+**/dist
+**/.vite
+**/*.log
+**/.env
+**/.env.*
+!**/.env.example
+!.env.docker.example
+db-backups/
+.git
+.claude
+**/*.tsbuildinfo

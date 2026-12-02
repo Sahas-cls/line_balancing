@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+!.env.docker.example
+*.log
+*.sql
+# Prisma migrations must be committed: the database is built from them.
+!api/prisma/migrations/**/*.sql
+# Local database dumps (contain real data)
+db-backups/
+.vite/
