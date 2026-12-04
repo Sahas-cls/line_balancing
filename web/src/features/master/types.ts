@@ -104,6 +104,8 @@ export interface MasterConfig<T extends MasterRow> {
   blank: (filters: Record<string, string>) => FormValues;
   toForm: (row: T) => FormValues;
   Banner?: ComponentType<BannerProps>;
+  /** Extra buttons next to Add, e.g. a link to a tool for the current filter. */
+  headerActions?: (filters: Record<string, string>) => ReactNode;
   /** Extra sentence for the toast after a save. */
   afterSave?: (isNew: boolean) => string | undefined;
   /** What to do instead, shown when a delete is blocked. */

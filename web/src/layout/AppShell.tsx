@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { FileSpreadsheet, LayoutDashboard, Menu, Scale, SlidersHorizontal, X, Zap, type LucideIcon } from 'lucide-react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { FileSpreadsheet, LayoutDashboard, ListOrdered, LogOut, Menu, Scale, ShieldCheck, SlidersHorizontal, X, Zap, type LucideIcon } from 'lucide-react';
 import clsx from 'clsx';
 import { MASTER_NAV, masterPath } from '@/features/master/nav';
+import { useCan, useLogout, useMe } from '@/features/auth/auth-api';
+import { useImports } from '@/features/imports/imports-api';
+import { Badge } from '@/components/ui';
+import { useToast } from '@/components/toast';
+import { errorMessage } from '@/lib/api';
 
 interface NavItem {
   to: string;
@@ -10,19 +15,27 @@ interface NavItem {
   icon: LucideIcon;
   /** Not built yet: shown greyed out so the menu already has its final shape. */
   soon?: boolean;
+  /** Shows an amber count when it is above zero. */
+  badge?: 'imports';
+  /** Permission page key the user needs to view; 'admin' = ADMIN users only. Unset = everyone. */
+  page?: string;
 }
 
 const NAV: [string, NavItem[]][] = [
-  ['Master setup', MASTER_NAV.map((m) => ({ to: masterPath(m.resource), label: m.title, icon: m.icon }))],
+  ['Master setup', MASTER_NAV.map((m) => ({ to: masterPath(m.resource), label: m.title, icon: m.icon, page: m.resource }))],
   ['Plan', [
     { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, soon: true },
     { to: '/balance', label: 'Line balancing', icon: Scale, soon: true },
   ]],
   ['Data', [
-    { to: '/capacity', label: 'Machine capacity', icon: Zap, soon: true },
-    { to: '/imports', label: 'Excel imports', icon: FileSpreadsheet, soon: true },
+    { to: '/capacity', label: 'Machine capacity', icon: Zap, page: 'machine-capacity' },
+    { to: '/sequence', label: 'Operation sequence', icon: ListOrdered, page: 'sequence' },
+    { to: '/imports', label: 'Excel imports', icon: FileSpreadsheet, badge: 'imports', page: 'imports' },
   ]],
-  ['Admin', [{ to: '/settings', label: 'Factory settings', icon: SlidersHorizontal, soon: true }]],
+  ['Admin', [
+    { to: '/settings', label: 'Factory settings', icon: SlidersHorizontal, page: 'settings' },
+    { to: '/users', label: 'User access', icon: ShieldCheck, page: 'admin' },
+  ]],
 ];
 
 const TITLES = Object.fromEntries(NAV.flatMap(([group, items]) => items.map((i) => [i.to, { group, label: i.label }])));
@@ -31,6 +44,12 @@ export function AppShell() {
   const [mobileNav, setMobileNav] = useState(false);
   const { pathname } = useLocation();
   const here = TITLES[pathname];
+  const can = useCan();
+  const isAdmin = useMe().data?.role === 'ADMIN';
+  const allowed = (i: NavItem) => !i.page || (i.page === 'admin' ? isAdmin : can(i.page));
+  const nav = NAV.map(([group, items]) => [group, items.filter(allowed)] as const).filter(([, items]) => items.length);
+  const imports = useImports(can('imports'));
+  const badges = { imports: imports.data?.needsDecisions ?? 0 };
 
   useEffect(() => setMobileNav(false), [pathname]);
   useEffect(() => {
@@ -58,10 +77,10 @@ export function AppShell() {
           </button>
         </div>
         <nav className="flex-1 overflow-y-auto px-3" aria-label="Main">
-          {NAV.map(([group, items]) => (
+          {nav.map(([group, items]) => (
             <div key={group} className="mb-4">
               <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">{group}</div>
-              {items.map(({ to, label, icon: Icon, soon }) =>
+              {items.map(({ to, label, icon: Icon, soon, badge }) =>
                 soon ? (
                   <span key={to} className="flex cursor-not-allowed items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-600" aria-disabled="true">
                     <Icon className="h-4 w-4" aria-hidden />
@@ -78,12 +97,18 @@ export function AppShell() {
                   >
                     <Icon className="h-4 w-4" aria-hidden />
                     <span>{label}</span>
+                    {badge && badges[badge] > 0 && (
+                      <span className="ml-auto rounded-full bg-amber-400/20 px-1.5 text-[10px] font-semibold text-amber-300" title={`${badges[badge]} waiting for decisions`}>
+                        {badges[badge]}
+                      </span>
+                    )}
                   </NavLink>
                 ),
               )}
             </div>
           ))}
         </nav>
+        <div className="border-t border-white/5 px-5 py-3 text-[11px] text-slate-500">Version {__APP_VERSION__}</div>
       </aside>
       {mobileNav && <div className="fixed inset-0 z-40 bg-slate-900/40 lg:hidden" onClick={() => setMobileNav(false)} />}
 
@@ -97,11 +122,49 @@ export function AppShell() {
               {here.group} <span className="mx-1 text-slate-300">/</span> <span className="font-medium text-slate-900">{here.label}</span>
             </div>
           )}
+          <UserMenu />
         </header>
         <main className="mx-auto w-full max-w-[1500px] flex-1 px-4 py-6 lg:px-8">
           <Outlet />
         </main>
       </div>
+    </div>
+  );
+}
+
+function UserMenu() {
+  const { data: user } = useMe();
+  const logout = useLogout();
+  const toast = useToast();
+  const navigate = useNavigate();
+  if (!user) return null;
+
+  return (
+    <div className="ml-auto flex items-center gap-3">
+      <div className="hidden text-right sm:block">
+        <div className="flex items-center justify-end gap-2 text-sm font-medium text-slate-900">
+          {user.username}
+          {user.role === 'ADMIN' && <Badge tone="violet">Admin</Badge>}
+        </div>
+        {user.factory && <div className="text-[11px] text-slate-500">{user.factory.name}</div>}
+      </div>
+      <div className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-brand-500 to-violet-500 text-xs font-semibold uppercase text-white" aria-hidden>
+        {user.username.slice(0, 2)}
+      </div>
+      <button
+        className="btn-ghost btn-sm"
+        onClick={() =>
+          logout.mutate(undefined, {
+            onError: (e) => toast(errorMessage(e), { tone: 'error' }),
+            onSettled: () => navigate('/login', { replace: true }),
+          })
+        }
+        disabled={logout.isPending}
+        title="Sign out"
+      >
+        <LogOut className="h-4 w-4" aria-hidden />
+        <span className="hidden md:inline">Sign out</span>
+      </button>
     </div>
   );
 }

@@ -62,6 +62,10 @@ export interface ResourceDef<Row extends BaseRow> {
   blockers?(row: Row): Promise<string[]>;
   /** What else a delete changes, shown in the confirmation. */
   impact?(row: Row): Promise<string>;
+  /** Extra fields set on create (and on re-creating a deleted key), e.g. a computed position. */
+  prepareCreate?(data: Record<string, unknown>): Promise<Record<string, unknown>>;
+  /** Runs after a create or a re-create. */
+  afterCreate?(row: Row): Promise<void>;
   softDelete?(row: Row, at: Date): Promise<void>;
   restore?(row: Row): Promise<void>;
   /** Totals for the list header. Receives the filters but not the search. */
@@ -183,9 +187,11 @@ export function createResourceRouter<Row extends BaseRow>(def: ResourceDef<Row>)
       const msg = `${Single} ${(existing as unknown as Record<string, unknown>)[def.key.field]} already exists`;
       throw new HttpError(409, msg, 'DUPLICATE', { [def.key.field]: msg });
     }
-    const row = existing
-      ? await def.delegate.update({ where: { id: existing.id }, data: { ...data, deletedAt: null }, include })
-      : await def.delegate.create({ data, include });
+    const full = def.prepareCreate ? { ...data, ...(await def.prepareCreate(data)) } : data;
+    const row: Row = existing
+      ? await def.delegate.update({ where: { id: existing.id }, data: { ...full, deletedAt: null }, include })
+      : await def.delegate.create({ data: full, include });
+    if (def.afterCreate) await def.afterCreate(row);
     res.status(201).json({ data: def.toDto(row), restored: Boolean(existing) });
   });
 

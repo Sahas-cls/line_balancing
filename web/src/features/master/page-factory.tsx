@@ -24,6 +24,7 @@ import { plural } from '@/lib/format';
 import { MasterTabs } from './MasterTabs';
 import { MasterFormModal } from './MasterForm';
 import { DeleteDialog } from './DeleteDialog';
+import { useCan } from '@/features/auth/auth-api';
 import { masterApi, masterKeys } from './master-api';
 import { masterPath } from './nav';
 import type { FilterDef, MasterConfig, MasterRow, Option } from './types';
@@ -140,14 +141,18 @@ export function createMasterPage<T extends MasterRow>(cfg: MasterConfig<T>): Com
     const [editing, setEditing] = useState<{ row: T | null } | null>(null);
     const [deleting, setDeleting] = useState<T | null>(null);
 
+    const can = useCan();
+    const mayAdd = can(cfg.resource, 'add');
+    const mayEdit = can(cfg.resource, 'edit');
+    const mayDelete = can(cfg.resource, 'delete');
     const canAdd = !missingRequired && !emptyRequired;
-    const addButton = (
+    const addButton = mayAdd && (
       <button className="btn-primary" onClick={() => setEditing({ row: null })} disabled={!canAdd}>
         <Plus className="h-4 w-4" /> {cfg.addLabel}
       </button>
     );
 
-    const colSpan = cfg.columns.length + 1;
+    const colSpan = cfg.columns.length + (mayEdit || mayDelete ? 1 : 0);
     const data = rows.data?.data ?? [];
     const firstLoad = rows.isLoading || (missingRequired && !emptyRequired);
     const Banner = cfg.Banner;
@@ -159,7 +164,17 @@ export function createMasterPage<T extends MasterRow>(cfg: MasterConfig<T>): Com
 
     return (
       <>
-        <PageHeader eyebrow="Master setup" title={cfg.title} description={cfg.description} actions={addButton} />
+        <PageHeader
+          eyebrow="Master setup"
+          title={cfg.title}
+          description={cfg.description}
+          actions={
+            <>
+              {cfg.headerActions?.(filters)}
+              {addButton}
+            </>
+          }
+        />
         <MasterTabs active={cfg.resource} />
 
         {/* Filters + search */}
@@ -225,7 +240,7 @@ export function createMasterPage<T extends MasterRow>(cfg: MasterConfig<T>): Com
                       )}
                     </th>
                   ))}
-                  <th className="th text-right">Actions</th>
+                  {(mayEdit || mayDelete) && <th className="th text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody className={clsx(rows.isPlaceholderData && 'opacity-60 transition-opacity')}>
@@ -258,7 +273,11 @@ export function createMasterPage<T extends MasterRow>(cfg: MasterConfig<T>): Com
                       {q ? (
                         <p className="p-6 text-center text-sm text-slate-500">No {cfg.title.toLowerCase()} match “{q}”.</p>
                       ) : (
-                        <EmptyState title={`No ${cfg.title.toLowerCase()} yet`} body={`Add the first ${cfg.single} to start.`} action={addButton} />
+                        <EmptyState
+                          title={`No ${cfg.title.toLowerCase()} yet`}
+                          body={mayAdd ? `Add the first ${cfg.single} to start.` : 'Nothing has been added yet.'}
+                          action={addButton || undefined}
+                        />
                       )}
                     </td>
                   </tr>
@@ -268,14 +287,20 @@ export function createMasterPage<T extends MasterRow>(cfg: MasterConfig<T>): Com
                       {cfg.columns.map((c) => (
                         <td key={c.header} className={clsx('td', c.className)}>{c.cell(row)}</td>
                       ))}
-                      <td className="td whitespace-nowrap text-right">
-                        <button className="btn-ghost btn-sm" onClick={() => setEditing({ row })} aria-label={`Edit ${cfg.label(row)}`}>
-                          <Pencil className="h-3.5 w-3.5" /> Edit
-                        </button>
-                        <button className="btn-ghost btn-sm text-rose-600 hover:bg-rose-50" onClick={() => setDeleting(row)} aria-label={`Delete ${cfg.label(row)}`}>
-                          <Trash2 className="h-3.5 w-3.5" /> Delete
-                        </button>
-                      </td>
+                      {(mayEdit || mayDelete) && (
+                        <td className="td whitespace-nowrap text-right">
+                          {mayEdit && (
+                            <button className="btn-ghost btn-sm" onClick={() => setEditing({ row })} aria-label={`Edit ${cfg.label(row)}`}>
+                              <Pencil className="h-3.5 w-3.5" /> Edit
+                            </button>
+                          )}
+                          {mayDelete && (
+                            <button className="btn-ghost btn-sm text-rose-600 hover:bg-rose-50" onClick={() => setDeleting(row)} aria-label={`Delete ${cfg.label(row)}`}>
+                              <Trash2 className="h-3.5 w-3.5" /> Delete
+                            </button>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   ))
                 )}

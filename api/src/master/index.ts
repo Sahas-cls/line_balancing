@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { createResourceRouter, type ResourceDef } from './resource.js';
+import { requireMasterAccess } from '../auth/permissions.js';
 import { factories } from './resources/factories.js';
 import { lines } from './resources/lines.js';
 import { styles } from './resources/styles.js';
@@ -32,4 +33,4 @@ masterRouter.get('/counts', async (_req, res) => {
   res.json({ data: { factories: f, lines: l, operators: op, styles: s, operations: o, 'machine-types': m, 'operation-grades': g, 'skill-operations': so } });
 });
 
-for (const def of resources) masterRouter.use(`/${def.path}`, createResourceRouter(def));
+for (const def of resources) masterRouter.use(`/${def.path}`, requireMasterAccess(def.path), createResourceRouter(def));

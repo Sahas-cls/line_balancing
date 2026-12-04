@@ -108,7 +108,7 @@ export const skillApi = {
   importFile: (file: File, lineId: string, dryRun: boolean, columnMap?: Record<string, Resolution>) =>
     api
       .upload<{ data: ImportPreview | ImportResult }>(
-        `/skill-matrix/import${qs({ lineId, dryRun: dryRun ? 1 : 0, columnMap: columnMap ? JSON.stringify(columnMap) : undefined })}`,
+        `/skill-matrix/import${qs({ lineId, dryRun: dryRun ? 1 : 0, fileName: file.name, columnMap: columnMap ? JSON.stringify(columnMap) : undefined })}`,
         file,
       )
       .then((r) => r.data),

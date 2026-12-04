@@ -3,15 +3,31 @@ import { AppShell } from '@/layout/AppShell';
 import { EmptyState } from '@/components/ui';
 import { MASTER_PAGES } from '@/features/master/registry';
 import { masterPath } from '@/features/master/nav';
+import { LoginPage, RegisterPage } from '@/features/auth/AuthPages';
+import { GuestOnly, RequireAuth, RequirePage } from '@/features/auth/guards';
+import { useCan } from '@/features/auth/auth-api';
+import { UserAccessPage } from '@/features/users/UserAccessPage';
+import { ImportsPage } from '@/features/imports/ImportsPage';
+import { SequencePage } from '@/features/sequence/SequencePage';
+import { MachineCapacityPage } from '@/features/machine-capacity/MachineCapacityPage';
+import { FactorySettingsPage } from '@/features/settings/FactorySettingsPage';
 
 export function App() {
   return (
     <Routes>
-      <Route element={<AppShell />}>
-        <Route index element={<Navigate to={masterPath('factories')} replace />} />
+      <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
+      <Route path="/register" element={<GuestOnly><RegisterPage /></GuestOnly>} />
+      <Route element={<RequireAuth><AppShell /></RequireAuth>}>
+        <Route index element={<Home />} />
         {MASTER_PAGES.map(({ resource, Component }) => (
-          <Route key={resource} path={masterPath(resource)} element={<Component />} />
+          <Route key={resource} path={masterPath(resource)} element={<RequirePage page={resource}><Component /></RequirePage>} />
         ))}
+        <Route path="/imports" element={<RequirePage page="imports"><ImportsPage /></RequirePage>} />
+        <Route path="/capacity" element={<RequirePage page="machine-capacity"><MachineCapacityPage /></RequirePage>} />
+        <Route path="/settings" element={<RequirePage page="settings"><FactorySettingsPage /></RequirePage>} />
+        <Route path="/sequence" element={<RequirePage page="sequence"><SequencePage /></RequirePage>} />
+        <Route path="/sequence/:styleId" element={<RequirePage page="sequence"><SequencePage /></RequirePage>} />
+        <Route path="/users" element={<RequirePage page="admin"><UserAccessPage /></RequirePage>} />
         <Route
           path="*"
           element={
@@ -26,5 +42,25 @@ export function App() {
         />
       </Route>
     </Routes>
+  );
+}
+
+/** The first page the user may open, in menu order. */
+const LANDING: [page: string, path: string][] = [
+  ...MASTER_PAGES.map((m): [string, string] => [m.resource, masterPath(m.resource)]),
+  ['machine-capacity', '/capacity'],
+  ['sequence', '/sequence'],
+  ['imports', '/imports'],
+  ['settings', '/settings'],
+];
+
+function Home() {
+  const can = useCan();
+  const first = LANDING.find(([page]) => can(page));
+  if (first) return <Navigate to={first[1]} replace />;
+  return (
+    <div className="card">
+      <EmptyState title="No pages yet" body="Your account does not have access to any page yet. Ask an administrator to grant it." />
+    </div>
   );
 }

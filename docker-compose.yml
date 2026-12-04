@@ -19,6 +19,8 @@ services:
       PORT: 4000
       # Host MySQL. "host.docker.internal" is the machine Docker runs on (see extra_hosts below).
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      # Signs session cookies (at least 32 random characters).
+      AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env}
       # The browser talks to nginx on the same origin; this only matters if the API is called directly.
       CORS_ORIGIN: ${PUBLIC_URL:-http://localhost:8080}
       TZ: ${TZ:-Asia/Colombo}

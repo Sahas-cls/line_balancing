@@ -1,13 +1,15 @@
 import { NavLink } from 'react-router-dom';
 import clsx from 'clsx';
+import { useCan } from '@/features/auth/auth-api';
 import { useMasterCounts } from './master-api';
 import { MASTER_NAV, masterPath } from './nav';
 
 export function MasterTabs({ active }: { active: string }) {
   const counts = useMasterCounts().data;
+  const can = useCan();
   return (
     <nav className="mb-5 flex gap-1 overflow-x-auto border-b border-slate-200 scroll-thin" aria-label="Master data">
-      {MASTER_NAV.map(({ resource, title, icon: Icon }) => (
+      {MASTER_NAV.filter((m) => can(m.resource)).map(({ resource, title, icon: Icon }) => (
         <NavLink
           key={resource}
           to={masterPath(resource)}

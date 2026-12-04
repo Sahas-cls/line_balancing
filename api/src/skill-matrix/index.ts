@@ -13,8 +13,10 @@ import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../lib/errors.js';
+import { requirePermission } from '../auth/permissions.js';
 import { loadColumns, machineColumnWhere, operationColumnWhere } from './columns.js';
 import { applyImport, planImport } from './import.js';
+import { recordSkillImport } from '../imports/index.js';
 
 export const skillMatrixRouter = Router();
 
@@ -37,7 +39,7 @@ function operatorWhere(p: z.infer<typeof matrixQuery>): Prisma.OperatorWhereInpu
 }
 
 /* ---------- matrix ---------- */
-skillMatrixRouter.get('/', async (req, res) => {
+skillMatrixRouter.get('/', requirePermission('skill-matrix', 'view'), async (req, res) => {
   const p = matrixQuery.parse(req.query);
   const where = operatorWhere(p);
 
@@ -126,7 +128,7 @@ const ratingBody = z
     message: 'Give either machineTypeId or skillOperationId',
   });
 
-skillMatrixRouter.put('/rating', async (req, res) => {
+skillMatrixRouter.put('/rating', requirePermission('skill-matrix', 'edit'), async (req, res) => {
   const b = ratingBody.parse(req.body);
   const operator = await prisma.operator.findFirst({ where: { id: b.operatorId, deletedAt: null }, select: { id: true } });
   if (!operator) throw new HttpError(404, 'Operator not found. They may have been deleted.', 'NOT_FOUND');
@@ -171,7 +173,7 @@ skillMatrixRouter.put('/rating', async (req, res) => {
 });
 
 /* ---------- history ---------- */
-skillMatrixRouter.get('/history', async (req, res) => {
+skillMatrixRouter.get('/history', requirePermission('skill-matrix', 'view'), async (req, res) => {
   const { operatorId } = z.object({ operatorId: z.coerce.number().int().positive() }).parse(req.query);
   const rows = await prisma.skillRatingHistory.findMany({
     where: { operatorId },
@@ -207,6 +209,7 @@ skillMatrixRouter.get('/history', async (req, res) => {
 const importQuery = z.object({
   lineId: z.coerce.number({ invalid_type_error: 'Pick a line' }).int().positive('Pick a line'),
   dryRun: z.enum(['0', '1']).default('1'),
+  fileName: z.string().trim().min(1).max(255).default('skill-matrix.xlsx'),
   columnMap: z
     .string()
     .optional()
@@ -221,7 +224,7 @@ const importQuery = z.object({
     }),
 });
 
-skillMatrixRouter.post('/import', express.raw({ type: () => true, limit: '5mb' }), async (req, res) => {
+skillMatrixRouter.post('/import', requirePermission('skill-matrix', 'add'), express.raw({ type: () => true, limit: '5mb' }), async (req, res) => {
   const q = importQuery.parse(req.query);
   if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new HttpError(400, 'Choose an .xlsx file to import', 'VALIDATION');
   const line = await prisma.line.findFirst({ where: { id: q.lineId, deletedAt: null }, select: { id: true, code: true } });
@@ -230,5 +233,6 @@ skillMatrixRouter.post('/import', express.raw({ type: () => true, limit: '5mb' }
   const plan = await planImport(req.body, line, q.columnMap);
   if (q.dryRun === '1') return void res.json({ data: plan.preview });
   const result = await applyImport(plan, line);
+  await recordSkillImport(req, req.body, q.fileName, line, q.columnMap, plan.preview.operatorCount, result);
   res.json({ data: result });
 });

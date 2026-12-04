@@ -12,16 +12,19 @@ datasource db {
 
 /// Plants that own production lines.
 model Factory {
-  id        Int       @id @default(autoincrement())
-  code      String    @unique @db.VarChar(20)
-  name      String    @db.VarChar(120)
-  location  String?   @db.VarChar(120)
+  id             Int               @id @default(autoincrement())
+  code           String            @unique @db.VarChar(20)
+  name           String            @db.VarChar(120)
+  location       String?           @db.VarChar(120)
   // ieManager String?   @map("ie_manager") @db.VarChar(120)
-  isActive  Boolean   @default(true) @map("is_active")
-  createdAt DateTime  @default(now()) @map("created_at")
-  updatedAt DateTime  @updatedAt @map("updated_at")
-  deletedAt DateTime? @map("deleted_at")
-  lines     Line[]
+  isActive       Boolean           @default(true) @map("is_active")
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+  deletedAt      DateTime?         @map("deleted_at")
+  lines          Line[]
+  users          User[]
+  settings       FactorySettings[]
+  settingChanges SettingChange[]
 
   @@index([deletedAt])
   @@map("factories")
@@ -29,19 +32,20 @@ model Factory {
 
 /// Sewing lines, the factory they belong to and the style they are running.
 model Line {
-  id             Int        @id @default(autoincrement())
-  code           String     @unique @db.VarChar(20)
-  name           String     @db.VarChar(60)
-  factoryId      Int        @map("factory_id")
-  supervisor     String?    @db.VarChar(120)
-  currentStyleId Int?       @map("current_style_id")
-  isActive       Boolean    @default(true) @map("is_active")
-  createdAt      DateTime   @default(now()) @map("created_at")
-  updatedAt      DateTime   @updatedAt @map("updated_at")
-  deletedAt      DateTime?  @map("deleted_at")
-  factory        Factory    @relation(fields: [factoryId], references: [id], onDelete: Restrict)
-  currentStyle   Style?     @relation(fields: [currentStyleId], references: [id], onDelete: SetNull)
+  id             Int           @id @default(autoincrement())
+  code           String        @unique @db.VarChar(20)
+  name           String        @db.VarChar(60)
+  factoryId      Int           @map("factory_id")
+  supervisor     String?       @db.VarChar(120)
+  currentStyleId Int?          @map("current_style_id")
+  isActive       Boolean       @default(true) @map("is_active")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+  deletedAt      DateTime?     @map("deleted_at")
+  factory        Factory       @relation(fields: [factoryId], references: [id], onDelete: Restrict)
+  currentStyle   Style?        @relation(fields: [currentStyleId], references: [id], onDelete: SetNull)
   operators      Operator[]
+  machines       LineMachine[]
 
   @@index([factoryId])
   @@index([currentStyleId])
@@ -51,17 +55,21 @@ model Line {
 
 /// A garment style. Its operations are the operation bulletin (OB) the optimiser balances.
 model Style {
-  id          Int         @id @default(autoincrement())
-  code        String      @unique @db.VarChar(30)
-  product     String?     @db.VarChar(120)
-  buyer       String?     @db.VarChar(80)
-  description String?     @db.VarChar(255)
-  isActive    Boolean     @default(true) @map("is_active")
-  createdAt   DateTime    @default(now()) @map("created_at")
-  updatedAt   DateTime    @updatedAt @map("updated_at")
-  deletedAt   DateTime?   @map("deleted_at")
-  operations  Operation[]
-  lines       Line[]
+  id                    Int         @id @default(autoincrement())
+  code                  String      @unique @db.VarChar(30)
+  product               String?     @db.VarChar(120)
+  buyer                 String?     @db.VarChar(80)
+  description           String?     @db.VarChar(255)
+  isActive              Boolean     @default(true) @map("is_active")
+  createdAt             DateTime    @default(now()) @map("created_at")
+  updatedAt             DateTime    @updatedAt @map("updated_at")
+  deletedAt             DateTime?   @map("deleted_at")
+  /// Set when an IE user confirms the operation sequence in the sequence editor; cleared when the order changes.
+  sequenceConfirmedAt   DateTime?   @map("sequence_confirmed_at")
+  sequenceConfirmedById Int?        @map("sequence_confirmed_by_id")
+  sequenceConfirmedBy   User?       @relation(fields: [sequenceConfirmedById], references: [id], onDelete: SetNull)
+  operations            Operation[]
+  lines                 Line[]
 
   @@index([deletedAt])
   @@map("styles")
@@ -69,40 +77,54 @@ model Style {
 
 /// Machine types and manual workplaces (helper, press or check table).
 model MachineType {
-  id          Int         @id @default(autoincrement())
-  code        String      @unique @db.VarChar(20)
-  name        String      @db.VarChar(120)
-  stitchClass String?     @map("stitch_class") @db.VarChar(10)
-  isManual    Boolean     @default(false) @map("is_manual")
-  isActive    Boolean     @default(true) @map("is_active")
-  createdAt   DateTime    @default(now()) @map("created_at")
-  updatedAt   DateTime    @updatedAt @map("updated_at")
-  deletedAt   DateTime?   @map("deleted_at")
-  operations  Operation[]
+  id             Int                    @id @default(autoincrement())
+  code           String                 @unique @db.VarChar(20)
+  name           String                 @db.VarChar(120)
+  stitchClass    String?                @map("stitch_class") @db.VarChar(10)
+  isManual       Boolean                @default(false) @map("is_manual")
+  isActive       Boolean                @default(true) @map("is_active")
+  createdAt      DateTime               @default(now()) @map("created_at")
+  updatedAt      DateTime               @updatedAt @map("updated_at")
+  deletedAt      DateTime?              @map("deleted_at")
+  operations     Operation[]
   operatorSkills OperatorMachineSkill[]
+  lineCounts     LineMachine[]
   skillHistory   SkillRatingHistory[]
 
   @@index([deletedAt])
   @@map("machine_types")
 }
 
-/// One sewing operation of a style, in sewing order.
+/// Where an operation sits in the bulletin. Only SEWING operations are balanced; the rest are kept so the
+/// IE workbook can be regenerated.
+enum OperationCategory {
+  SEWING
+  HELPER
+  QC
+  FINISHING
+}
+
+/// One operation of a style, in bulletin order. machineTypeId is null for an imported row whose machine was not
+/// in the machine master: it must be set on the Operations page before the style can be balanced.
 model Operation {
-  id            Int         @id @default(autoincrement())
-  styleId       Int         @map("style_id")
-  opNo          String      @map("op_no") @db.VarChar(20)
+  id            Int               @id @default(autoincrement())
+  styleId       Int               @map("style_id")
+  opNo          String            @map("op_no") @db.VarChar(20)
   seq           Int
-  name          String      @db.VarChar(160)
-  section       String?     @db.VarChar(40)
-  machineTypeId Int         @map("machine_type_id")
-  smv           Decimal     @db.Decimal(8, 4)
-  requiredGrade String?     @map("required_grade") @db.VarChar(2)
-  workAid       String?     @map("work_aid") @db.VarChar(120)
-  createdAt     DateTime    @default(now()) @map("created_at")
-  updatedAt     DateTime    @updatedAt @map("updated_at")
-  deletedAt     DateTime?   @map("deleted_at")
-  style         Style       @relation(fields: [styleId], references: [id], onDelete: Restrict)
-  machineType   MachineType @relation(fields: [machineTypeId], references: [id], onDelete: Restrict)
+  name          String            @db.VarChar(160)
+  section       String?           @db.VarChar(40)
+  category      OperationCategory @default(SEWING)
+  machineTypeId Int?              @map("machine_type_id")
+  smv           Decimal           @db.Decimal(8, 4)
+  requiredGrade String?           @map("required_grade") @db.VarChar(2)
+  /// Added after the sequence was arranged (import or form): waits to be placed in the sequence editor.
+  unplaced      Boolean           @default(false)
+  workAid       String?           @map("work_aid") @db.VarChar(120)
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+  deletedAt     DateTime?         @map("deleted_at")
+  style         Style             @relation(fields: [styleId], references: [id], onDelete: Restrict)
+  machineType   MachineType?      @relation(fields: [machineTypeId], references: [id], onDelete: Restrict)
 
   @@unique([styleId, opNo])
   @@index([machineTypeId])
@@ -118,18 +140,18 @@ enum OperatorKind {
 
 /// Everyone who can be planned on a line. EPF numbers come from HR and are never generated.
 model Operator {
-  id        Int          @id @default(autoincrement())
-  epf       String       @unique @db.VarChar(20)
-  name      String       @db.VarChar(120)
-  callingName String     @db.VarChar(70) @map("calling_name")
-  grade     String       @db.VarChar(3)
-  kind      OperatorKind @default(ROSTER)
-  lineId    Int          @map("line_id")
-  isActive  Boolean      @default(true) @map("is_active")
-  createdAt DateTime     @default(now()) @map("created_at")
-  updatedAt DateTime     @updatedAt @map("updated_at")
-  deletedAt DateTime?    @map("deleted_at")
-  line      Line         @relation(fields: [lineId], references: [id], onDelete: Restrict)
+  id              Int                      @id @default(autoincrement())
+  epf             String                   @unique @db.VarChar(20)
+  name            String                   @db.VarChar(120)
+  callingName     String                   @map("calling_name") @db.VarChar(70)
+  grade           String                   @db.VarChar(3)
+  kind            OperatorKind             @default(ROSTER)
+  lineId          Int                      @map("line_id")
+  isActive        Boolean                  @default(true) @map("is_active")
+  createdAt       DateTime                 @default(now()) @map("created_at")
+  updatedAt       DateTime                 @updatedAt @map("updated_at")
+  deletedAt       DateTime?                @map("deleted_at")
+  line            Line                     @relation(fields: [lineId], references: [id], onDelete: Restrict)
   machineSkills   OperatorMachineSkill[]
   operationSkills OperatorOperationSkill[]
   skillHistory    SkillRatingHistory[]
@@ -227,4 +249,169 @@ model SkillRatingHistory {
   @@index([machineTypeId])
   @@index([skillOperationId])
   @@map("skill_rating_history")
+}
+
+enum UserRole {
+  ADMIN
+  USER
+}
+
+/// People who sign in to LineIQ. Passwords are bcrypt hashes. A session token issued before
+/// lastSignoutAt is no longer accepted, so signing out ends every session of the user.
+model User {
+  id                    Int                  @id @default(autoincrement())
+  username              String               @unique @db.VarChar(40)
+  /// Sign-in name, stored trimmed and lower-case. Null only for accounts made before email sign-in.
+  email                 String?              @unique @db.VarChar(254)
+  passwordHash          String               @map("password_hash") @db.VarChar(72)
+  factoryId             Int?                 @map("factory_id")
+  role                  UserRole             @default(USER)
+  isActive              Boolean              @default(true) @map("is_active")
+  lastLoginAt           DateTime?            @map("last_login_at")
+  lastSignoutAt         DateTime?            @map("last_signout_at")
+  createdAt             DateTime             @default(now()) @map("created_at")
+  updatedAt             DateTime             @updatedAt @map("updated_at")
+  deletedAt             DateTime?            @map("deleted_at")
+  factory               Factory?             @relation(fields: [factoryId], references: [id], onDelete: Restrict)
+  imports               ImportBatch[]
+  confirmedSequences    Style[]
+  confirmedEfficiencies FactorySettings[]    @relation("EfficiencyConfirmedBy")
+  createdSettings       FactorySettings[]    @relation("SettingsCreatedBy")
+  settingChanges        SettingChange[]
+  permissions           UserPagePermission[]
+
+  @@index([factoryId])
+  @@index([deletedAt])
+  @@map("users")
+}
+
+/// What a USER may do on one page. ADMIN users may do everything and have no rows. No row means no access.
+model UserPagePermission {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  page      String   @db.VarChar(40)
+  canView   Boolean  @default(false) @map("can_view")
+  canAdd    Boolean  @default(false) @map("can_add")
+  canEdit   Boolean  @default(false) @map("can_edit")
+  canDelete Boolean  @default(false) @map("can_delete")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, page])
+  @@map("user_page_permissions")
+}
+
+enum ImportKind {
+  OPERATION_BULLETIN
+  SKILL_MATRIX
+}
+
+enum ImportStatus {
+  NEEDS_DECISIONS
+  READY
+  COMMITTED
+  DISCARDED
+}
+
+/// One uploaded workbook on the Excel imports page. The file is kept so it can be re-checked after master data
+/// changes; issues carry the user's decisions until the import is saved.
+model ImportBatch {
+  id          Int          @id @default(autoincrement())
+  kind        ImportKind
+  status      ImportStatus @default(NEEDS_DECISIONS)
+  fileName    String       @map("file_name") @db.VarChar(255)
+  fileData    Bytes        @map("file_data") @db.MediumBlob
+  summary     Json
+  issues      Json
+  options     Json
+  result      Json?
+  createdById Int          @map("created_by_id")
+  committedAt DateTime?    @map("committed_at")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+  createdBy   User         @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([status])
+  @@index([createdById])
+  @@index([createdAt])
+  @@map("import_batches")
+}
+
+/// How many machines of a type a line has. The optimiser never plans more stations of a type than this.
+/// No row means none. Manual workplaces (helper, press, check tables) are not counted: they have no limit.
+model LineMachine {
+  id            Int         @id @default(autoincrement())
+  lineId        Int         @map("line_id")
+  machineTypeId Int         @map("machine_type_id")
+  count         Int         @db.SmallInt
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+  line          Line        @relation(fields: [lineId], references: [id], onDelete: Cascade)
+  machineType   MachineType @relation(fields: [machineTypeId], references: [id], onDelete: Restrict)
+
+  @@unique([lineId, machineTypeId])
+  @@index([machineTypeId])
+  @@map("line_machines")
+}
+
+/// One version of a factory's business rules. Versions are never changed or deleted: saving or confirming
+/// creates the next version, and the newest one is current. Anything calculated from settings (a balancing plan)
+/// keeps the id of the version it used, so later changes never alter past results.
+/// Percentages are whole numbers (80 = 80 %).
+model FactorySettings {
+  id                         Int             @id @default(autoincrement())
+  factoryId                  Int             @map("factory_id")
+  /// 1, 2, 3… per factory.
+  version                    Int
+  // shift
+  hoursPerDay                Decimal         @default(9) @map("hours_per_day") @db.Decimal(4, 2)
+  breakMinutes               Int             @default(0) @map("break_minutes") @db.SmallInt
+  // planning
+  planEfficiency             Int             @default(80) @map("plan_efficiency") @db.SmallInt
+  /// Ramp-up ladder: % of the target reached on day 1, 2, 3… of a new style.
+  rampUp                     Json            @map("ramp_up")
+  // skill-level planning efficiency (% of standard)
+  effLevel1                  Int             @default(30) @map("eff_level_1") @db.SmallInt
+  effLevel2                  Int             @default(50) @map("eff_level_2") @db.SmallInt
+  effLevel3                  Int             @default(70) @map("eff_level_3") @db.SmallInt
+  effLevel4                  Int             @default(85) @map("eff_level_4") @db.SmallInt
+  effConfirmedAt             DateTime?       @map("eff_confirmed_at")
+  effConfirmedById           Int?            @map("eff_confirmed_by_id")
+  // balancing rule defaults (a run may override them)
+  minSkillLevel              Int             @default(2) @map("min_skill_level") @db.SmallInt
+  maxOpsPerOperator          Int             @default(4) @map("max_ops_per_operator") @db.SmallInt
+  maxMachineTypesPerOperator Int             @default(2) @map("max_machine_types_per_operator") @db.SmallInt
+  maxOperatorsPerOperation   Int             @default(3) @map("max_operators_per_operation") @db.SmallInt
+  /// Smallest useful share of an operator's time on one operation, in minutes per hour.
+  minShareMinutes            Int             @default(6) @map("min_share_minutes") @db.SmallInt
+  createdAt                  DateTime        @default(now()) @map("created_at")
+  createdById                Int?            @map("created_by_id")
+  factory                    Factory         @relation(fields: [factoryId], references: [id], onDelete: Restrict)
+  effConfirmedBy             User?           @relation("EfficiencyConfirmedBy", fields: [effConfirmedById], references: [id], onDelete: Restrict)
+  createdBy                  User?           @relation("SettingsCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  changes                    SettingChange[]
+
+  @@unique([factoryId, version])
+  @@index([effConfirmedById])
+  @@index([createdById])
+  @@map("factory_settings")
+}
+
+/// One changed factory setting (who, when, from, to), and the settings version the change created.
+model SettingChange {
+  id          Int             @id @default(autoincrement())
+  factoryId   Int             @map("factory_id")
+  settingsId  Int             @map("settings_id")
+  field       String          @db.VarChar(60)
+  oldValue    String?         @map("old_value") @db.VarChar(255)
+  newValue    String?         @map("new_value") @db.VarChar(255)
+  changedById Int             @map("changed_by_id")
+  changedAt   DateTime        @default(now()) @map("changed_at")
+  factory     Factory         @relation(fields: [factoryId], references: [id], onDelete: Restrict)
+  settings    FactorySettings @relation(fields: [settingsId], references: [id], onDelete: Restrict)
+  changedBy   User            @relation(fields: [changedById], references: [id], onDelete: Restrict)
+
+  @@index([factoryId, changedAt])
+  @@index([changedById])
+  @@index([settingsId])
+  @@map("setting_changes")
 }

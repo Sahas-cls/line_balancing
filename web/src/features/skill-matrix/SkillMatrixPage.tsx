@@ -35,6 +35,7 @@ import {
   type Level,
   type MatrixRow,
 } from "./skill-matrix-api";
+import { useCan } from "@/features/auth/auth-api";
 
 export const SKILL_MATRIX_RESOURCE = "skill-matrix";
 const PAGE_SIZE = 50;
@@ -56,11 +57,20 @@ function LevelSelect({
   value,
   label,
   onChange,
+  readOnly,
 }: {
   value: Level | undefined;
   label: string;
   onChange: (l: Level | null) => void;
+  readOnly?: boolean;
 }) {
+  if (readOnly) {
+    return (
+      <div className="mx-auto grid h-7 w-8 place-items-center" title={`${label}: ${value ? `${value} · ${levelText(value)}` : "no skill"}`}>
+        <SkillBall level={value} />
+      </div>
+    );
+  }
   return (
     <div
       className="relative mx-auto grid h-7 w-8 place-items-center rounded hover:bg-slate-100 focus-within:ring-2 focus-within:ring-brand-500"
@@ -98,6 +108,9 @@ export function SkillMatrixPage() {
   const lines = useLineOptions(factoryId);
   const matrix = useMatrix(params);
   const setRating = useSetRating(params);
+  const can = useCan();
+  const mayImport = can("skill-matrix", "add");
+  const mayRate = can("skill-matrix", "edit");
 
   /* search box, debounced into ?q= */
   const [search, setSearch] = useState(q);
@@ -162,12 +175,16 @@ export function SkillMatrixPage() {
 
   const actions = (
     <>
-      <button className="btn-secondary" onClick={() => setImporting(true)}>
-        <FileSpreadsheet className="h-4 w-4" /> Import Excel
-      </button>
-      <Link className="btn-secondary" to={masterPath("skill-operations")}>
-        <Settings2 className="h-4 w-4" /> Manage columns
-      </Link>
+      {mayImport && (
+        <button className="btn-secondary" onClick={() => setImporting(true)}>
+          <FileSpreadsheet className="h-4 w-4" /> Import Excel
+        </button>
+      )}
+      {can("skill-operations") && (
+        <Link className="btn-secondary" to={masterPath("skill-operations")}>
+          <Settings2 className="h-4 w-4" /> Manage columns
+        </Link>
+      )}
     </>
   );
 
@@ -279,12 +296,14 @@ export function SkillMatrixPage() {
             title={q ? `No operators match “${q}”` : "No operators here yet"}
             body="Add operators on the Operators page, or import an Excel skill matrix."
             action={
-              <button
-                className="btn-primary"
-                onClick={() => setImporting(true)}
-              >
-                <FileSpreadsheet className="h-4 w-4" /> Import Excel
-              </button>
+              mayImport ? (
+                <button
+                  className="btn-primary"
+                  onClick={() => setImporting(true)}
+                >
+                  <FileSpreadsheet className="h-4 w-4" /> Import Excel
+                </button>
+              ) : undefined
             }
           />
         ) : (
@@ -492,6 +511,7 @@ export function SkillMatrixPage() {
                         <LevelSelect
                           value={r.machines[m.id]}
                           label={`${r.epf} · ${m.code}`}
+                          readOnly={!mayRate}
                           onChange={set(
                             r,
                             { operatorId: r.id, machineTypeId: m.id },
@@ -512,6 +532,7 @@ export function SkillMatrixPage() {
                           <LevelSelect
                             value={r.operations[o.id]}
                             label={`${r.epf} · ${g.code} · ${o.name}`}
+                            readOnly={!mayRate}
                             onChange={set(
                               r,
                               { operatorId: r.id, skillOperationId: o.id },

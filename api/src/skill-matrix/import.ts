@@ -10,9 +10,10 @@
  *
  * planImport() works out everything without writing (the preview); applyImport() writes it.
  */
-import ExcelJS from 'exceljs';
+import type ExcelJS from 'exceljs';
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../lib/errors.js';
+import { colLetter, loadWorkbook, norm, plain, text } from '../lib/excel.js';
 import { KEY_RE } from '../master/fields.js';
 import { GRADES } from '../master/resources/operators.js';
 import { machineColumnWhere, operationColumnWhere } from './columns.js';
@@ -48,62 +49,28 @@ interface Change {
   to: number | null;
 }
 
-/* ---------------- cell helpers ---------------- */
-
-const norm = (s: string) => s.toUpperCase().replace(/[^A-Z0-9+]/g, '');
-
-function plain(v: ExcelJS.CellValue): string | number | null {
-  if (v == null) return null;
-  if (typeof v === 'number' || typeof v === 'string') return v;
-  if (typeof v === 'boolean') return String(v);
-  if (v instanceof Date) return v.toISOString();
-  if (typeof v === 'object') {
-    if ('richText' in v) return v.richText.map((t) => t.text).join('');
-    if ('result' in v) return plain((v.result ?? null) as ExcelJS.CellValue);
-    if ('text' in v) return String(v.text);
-    if ('error' in v) return null;
-  }
-  return String(v);
-}
-
-const text = (ws: ExcelJS.Worksheet, row: number, col: number) => {
-  const v = plain(ws.getCell(row, col).value);
-  return v == null ? '' : String(v).replace(/\s+/g, ' ').trim();
-};
-
-function colLetter(n: number) {
-  let s = '';
-  for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
-  return s;
-}
-
 /* ---------------- parse ---------------- */
 
-async function parseSheet(buffer: Buffer) {
-  const wb = new ExcelJS.Workbook();
-  try {
-    await wb.xlsx.load(buffer as unknown as ArrayBuffer);
-  } catch {
-    throw new HttpError(400, 'This file could not be read. Save it as an Excel workbook (.xlsx) and try again.', 'VALIDATION');
-  }
-
-  const warnings: string[] = [];
-  let ws: ExcelJS.Worksheet | undefined;
-  let hr = 0;
-  let epfCol = 0;
-  find: for (const sheet of wb.worksheets) {
+/** The sheet and cell of an "EMP No" header near the top (the skill-matrix layout), or null. */
+export function findSkillSheet(wb: ExcelJS.Workbook) {
+  for (const sheet of wb.worksheets) {
     for (let r = 1; r <= Math.min(sheet.rowCount, 40); r++) {
       for (let c = 1; c <= Math.min(sheet.columnCount, 30); c++) {
-        if (['EMPNO', 'EPF', 'EPFNO', 'EMPNUMBER'].includes(norm(text(sheet, r, c)))) {
-          ws = sheet;
-          hr = r;
-          epfCol = c;
-          break find;
-        }
+        if (EPF_HEADERS.includes(norm(text(sheet, r, c)))) return { sheet, row: r, col: c };
       }
     }
   }
-  if (!ws) throw new HttpError(400, 'No "EMP No" header found. Is this a skill-matrix sheet?', 'VALIDATION');
+  return null;
+}
+const EPF_HEADERS = ['EMPNO', 'EPF', 'EPFNO', 'EMPNUMBER'];
+
+async function parseSheet(buffer: Buffer) {
+  const wb = await loadWorkbook(buffer);
+
+  const warnings: string[] = [];
+  const found = findSkillSheet(wb);
+  if (!found) throw new HttpError(400, 'No "EMP No" header found. Is this a skill-matrix sheet?', 'VALIDATION');
+  const { sheet: ws, row: hr, col: epfCol } = found;
 
   const lastCol = ws.columnCount;
   const findCol = (rows: number[], names: string[]) => {

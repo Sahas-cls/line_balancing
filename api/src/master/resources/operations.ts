@@ -1,10 +1,50 @@
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
-import { collect, keyCode, missingRef, optText, refId, text } from '../fields.js';
+import { collect, keyCode, missingRef, optRefId, optText, refId, text } from '../fields.js';
 import type { ResourceDef } from '../resource.js';
+import { unconfirmSequence } from '../../sequence/index.js';
+
+/**
+ * Lines whose current style is this one, and how many of them lack a machine type the style's sewing / finishing
+ * operations use (count 0 on the Machine capacity page). Manual workplaces have no limit and are not checked.
+ */
+async function lineShortages(styleId: number) {
+  const [lines, used] = await Promise.all([
+    prisma.line.findMany({
+      where: { currentStyleId: styleId, deletedAt: null },
+      orderBy: { code: 'asc' },
+      select: { id: true, machines: { where: { count: { gt: 0 } }, select: { machineTypeId: true } } },
+    }),
+    prisma.operation.findMany({
+      where: { styleId, deletedAt: null, category: { in: ['SEWING', 'FINISHING'] }, machineType: { isManual: false } },
+      distinct: ['machineTypeId'],
+      select: { machineTypeId: true },
+    }),
+  ]);
+  const needed = used.map((u) => u.machineTypeId!).filter(Boolean);
+  let shortLines = 0;
+  let shortTypes = 0;
+  let firstShortLineId = 0;
+  for (const l of lines) {
+    const has = new Set(l.machines.map((m) => m.machineTypeId));
+    const missing = needed.filter((id) => !has.has(id)).length;
+    if (missing) {
+      shortLines++;
+      shortTypes += missing;
+      firstShortLineId ||= l.id;
+    }
+  }
+  return { runningLines: lines.length, shortLines, shortTypes, firstLineId: lines[0]?.id ?? 0, firstShortLineId };
+}
+
+async function nextSeq(styleId: number) {
+  const agg = await prisma.operation.aggregate({ where: { styleId, deletedAt: null }, _max: { seq: true } });
+  return (agg._max.seq ?? 0) + 1;
+}
 
 export const OP_GRADES = ['A', 'B', 'C', 'D'] as const;
+export const OP_CATEGORIES = ['SEWING', 'HELPER', 'QC', 'FINISHING'] as const;
 
 const include = {
   style: { select: { code: true, product: true } },
@@ -41,14 +81,12 @@ export const operations: ResourceDef<Row> = {
   schema: z.object({
     styleId: refId('Pick a style'),
     opNo: keyCode(20),
-    seq: z.coerce
-      .number({ invalid_type_error: 'Enter a number' })
-      .int('Whole numbers only')
-      .min(1, 'Must be at least 1')
-      .max(9999, 'Must be at most 9999'),
     name: text(160),
     section: optText(40),
-    machineTypeId: refId('Pick a machine'),
+    category: z.enum(OP_CATEGORIES, { message: 'Pick a category' }).default('SEWING'),
+    // Helper and QC operations have no machine. Others must have one when saved from the form (see validate);
+    // imported rows may still lack it until someone edits them.
+    machineTypeId: optRefId,
     smv,
     requiredGrade: z
       .union([z.literal(''), z.enum(OP_GRADES, { message: 'Pick A, B, C or D' })])
@@ -61,8 +99,21 @@ export const operations: ResourceDef<Row> = {
   validate: (d) =>
     collect({
       styleId: missingRef(prisma.style, d.styleId, 'This style no longer exists'),
-      machineTypeId: missingRef(prisma.machineType, d.machineTypeId, 'This machine type no longer exists'),
+      machineTypeId:
+        // Create and edit: sewing and finishing need a machine. A restore (deletedAt set) keeps what it had.
+        !d.deletedAt && d.machineTypeId == null && d.category !== 'HELPER' && d.category !== 'QC'
+          ? Promise.resolve('Pick a machine')
+          : missingRef(prisma.machineType, d.machineTypeId, 'This machine type no longer exists'),
     }),
+
+  // The sequence is arranged in the sequence editor: a new or restored operation goes to the end, waits to be
+  // placed there, and the style's sequence is no longer confirmed.
+  prepareCreate: async (d) => ({ seq: (await nextSeq(Number(d.styleId))), unplaced: true }),
+  afterCreate: async (r) => unconfirmSequence(prisma, r.styleId),
+  restore: async (r) => {
+    await prisma.operation.update({ where: { id: r.id }, data: { deletedAt: null, seq: await nextSeq(r.styleId), unplaced: true } });
+    await unconfirmSequence(prisma, r.styleId);
+  },
 
   toDto: (r) => ({
     id: r.id,
@@ -72,9 +123,11 @@ export const operations: ResourceDef<Row> = {
     seq: r.seq,
     name: r.name,
     section: r.section,
+    category: r.category,
     machineTypeId: r.machineTypeId,
     machineType: r.machineType,
     smv: Number(r.smv),
+    unplaced: r.unplaced,
     requiredGrade: r.requiredGrade,
     workAid: r.workAid,
     updatedAt: r.updatedAt,
@@ -82,14 +135,41 @@ export const operations: ResourceDef<Row> = {
   describe: (r) => `op ${r.opNo} · ${r.name}`,
   optionLabel: (r) => `${r.opNo} · ${r.name}`,
 
-  impact: async (r) => `The total SMV of style ${r.style.code} drops by ${Number(r.smv).toFixed(4)}.`,
+  impact: async (r) => `The ${r.category === 'SEWING' ? 'balancing' : 'non-sewing'} SMV of style ${r.style.code} drops by ${Number(r.smv).toFixed(4)}.`,
 
   async summary(where) {
-    const agg = await prisma.operation.aggregate({
+    const groups = await prisma.operation.groupBy({
+      by: ['category'],
       where: where as Prisma.OperationWhereInput,
       _sum: { smv: true },
       _count: { _all: true },
     });
-    return { totalSmv: Number(agg._sum.smv ?? 0), count: agg._count._all };
+    const sewing = groups.find((g) => g.category === 'SEWING');
+    const other = groups.filter((g) => g.category !== 'SEWING');
+    const unplaced = await prisma.operation.count({ where: { AND: [where as Prisma.OperationWhereInput, { unplaced: true }] } });
+    // The list is always filtered to one style: report whether its sequence is confirmed (1) or not (0).
+    const first = await prisma.operation.findFirst({
+      where: where as Prisma.OperationWhereInput,
+      select: { styleId: true, style: { select: { sequenceConfirmedAt: true } } },
+    });
+    const sequenceConfirmed = first?.style.sequenceConfirmedAt ? 1 : 0;
+    const noGrade = await prisma.operation.count({
+      where: { AND: [where as Prisma.OperationWhereInput, { category: 'SEWING', requiredGrade: null }] },
+    });
+    const lines = first ? await lineShortages(first.styleId) : { runningLines: 0, shortLines: 0, shortTypes: 0, firstLineId: 0, firstShortLineId: 0 };
+    const noMachine = await prisma.operation.count({
+      where: { AND: [where as Prisma.OperationWhereInput, { machineTypeId: null, category: { in: ['SEWING', 'FINISHING'] } }] },
+    });
+    return {
+      totalSmv: Number(sewing?._sum.smv ?? 0),
+      count: sewing?._count._all ?? 0,
+      otherSmv: other.reduce((t, g) => t + Number(g._sum.smv ?? 0), 0),
+      otherCount: other.reduce((t, g) => t + g._count._all, 0),
+      noMachine,
+      unplaced,
+      sequenceConfirmed,
+      noGrade,
+      ...lines,
+    };
   },
 };
