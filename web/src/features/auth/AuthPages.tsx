@@ -6,6 +6,8 @@ import clsx from 'clsx';
 import { ApiError, errorMessage } from '@/lib/api';
 import { Spinner } from '@/components/ui';
 import { useLogin, useRegister, useRegisterFactories } from './auth-api';
+// AI-generated sewing-line scene with a flow-planning overlay, already in the brand colours.
+import authPanelPhoto from '@/assets/auth-panel.jpg';
 
 type Errors = Record<string, string>;
 
@@ -23,20 +25,24 @@ function AuthLayout({ title, subtitle, children, footer }: { title: string; subt
   }, [title]);
 
   return (
-    <div className="flex min-h-screen">
-      <aside className="relative hidden w-[44%] max-w-xl flex-col justify-between overflow-hidden bg-slate-950 p-10 lg:flex">
+    <div className="flex min-h-screen flex-col lg:flex-row">
+      {/* Below lg the panel becomes a banner above the form: brand and headline only. */}
+      <aside className="relative flex min-h-[15rem] flex-col justify-between gap-8 overflow-hidden bg-slate-950 px-6 pb-12 pt-6 sm:min-h-[18rem] sm:px-8 lg:w-1/2 lg:p-10">
+        <img src={authPanelPhoto} alt="" aria-hidden className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-center" />
+        {/* Darkens the left side and the bottom edge so the headline, feature list and footer stay readable. */}
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-slate-950/85 via-slate-950/55 to-transparent" aria-hidden />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-slate-950/90 to-transparent" aria-hidden />
         <div className="pointer-events-none absolute -left-24 -top-24 h-80 w-80 rounded-full bg-brand-600/30 blur-3xl" aria-hidden />
-        <div className="pointer-events-none absolute -bottom-32 right-0 h-96 w-96 rounded-full bg-violet-600/20 blur-3xl" aria-hidden />
 
         <Brand />
 
         <div className="relative">
-          <h2 className="text-3xl font-semibold leading-tight tracking-tight text-white">
+          <h2 className="text-2xl font-semibold leading-tight tracking-tight text-white sm:text-3xl">
             Smarter line balancing
             <br />
             <span className="bg-gradient-to-r from-brand-300 to-violet-300 bg-clip-text text-transparent">for every sewing line.</span>
           </h2>
-          <ul className="mt-8 space-y-5">
+          <ul className="mt-8 hidden space-y-5 lg:block">
             {FEATURES.map(({ icon: Icon, title, body }) => (
               <li key={title} className="flex gap-3">
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/5 text-brand-300 ring-1 ring-white/10">
@@ -51,16 +57,14 @@ function AuthLayout({ title, subtitle, children, footer }: { title: string; subt
           </ul>
         </div>
 
-        <div className="relative flex items-center gap-2 text-xs text-slate-500">
+        <div className="relative hidden items-center gap-2 text-xs text-slate-500 lg:flex">
           <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
           Sessions are private to this browser and end after 12 hours.
         </div>
       </aside>
 
-      <main className="flex flex-1 flex-col items-center justify-center px-4 py-10 sm:px-8">
-        <div className="mb-8 lg:hidden">
-          <Brand dark={false} />
-        </div>
+      {/* On small screens the form sheet overlaps the banner's bottom edge with rounded corners. */}
+      <main className="relative -mt-6 flex flex-1 flex-col items-center rounded-t-3xl bg-slate-50 px-4 py-8 sm:px-8 sm:py-10 lg:mt-0 lg:w-1/2 lg:justify-center lg:rounded-none">
         <div className="fade-in w-full max-w-sm">
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">{title}</h1>
           <p className="mt-1 text-sm text-slate-500">{subtitle}</p>
