@@ -257,6 +257,8 @@ function StationCard({ s, ev, selected, dragOver, rejected, draggingOp, onOpen, 
   const load = ev.maxCycle ? s.cycle / ev.maxCycle : 0;
   const e = operatorById(state, s.emp);
   const bar = isB ? 'bg-rose-500' : load > 0.9 ? 'bg-amber-400' : 'bg-brand-500';
+  const seqs = s.items.map((x) => x.op.seq);
+  const seqLabel = seqs.length ? (Math.min(...seqs) === Math.max(...seqs) ? `${seqs[0]}` : `${Math.min(...seqs)}–${Math.max(...seqs)}`) : '';
   const warn = s.items.some((x) => x.invalid || x.level < state.settings.minSkillLevel) || s.machines.length > state.settings.maxMachineTypesPerOperator;
 
   return (
@@ -284,7 +286,14 @@ function StationCard({ s, ev, selected, dragOver, rejected, draggingOp, onOpen, 
         </span>
       )}
       <div className="mb-2 flex items-center justify-between">
-        <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-600">{stationLabel(s.pos)}</span>
+        <span className="flex items-center gap-1">
+          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-600">{stationLabel(s.pos)}</span>
+          {seqs.length > 0 && (
+            <span className="rounded-md bg-violet-50 px-1.5 py-0.5 font-mono text-[10px] text-violet-700" title={`Sewing sequence covered by this station: ${seqLabel}`}>
+              Seq {seqLabel}
+            </span>
+          )}
+        </span>
         <span className="flex items-center gap-1">
           {isB && (
             <span className="relative inline-flex">
@@ -331,6 +340,9 @@ function StationCard({ s, ev, selected, dragOver, rejected, draggingOp, onOpen, 
           >
             <GripVertical className="-ml-0.5 h-3 w-3 shrink-0 text-slate-300 transition-colors group-hover/op:text-brand-500" aria-hidden />
             <span className={clsx('h-1.5 w-1.5 shrink-0 rounded-full', sectionDot(it.op.section))} />
+            <span className="w-6 shrink-0 rounded bg-violet-50 text-center font-mono text-[10px] text-violet-700" title={`Sequence ${it.op.seq}`}>
+              {it.op.seq}
+            </span>
             <span className="font-mono text-slate-500">{it.no}</span>
             <span className="min-w-0 flex-1 truncate text-slate-700" title={it.op.name}>
               {it.op.name}

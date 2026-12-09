@@ -105,7 +105,7 @@ export function StationDrawer({ plan, select, pos, onClose }: StepProps & { pos:
                   <th className="th pl-0">
                     <HeadTip label="Op">
                       <HelpTip title="Operation">
-                        The operation number and name from the style's operation list. Below it: the machine it needs and its SMV (standard minutes
+                        The operation number and name from the style's operation list. Below it: its place in the sewing sequence, the machine it needs and its SMV (standard minutes
                         for one piece at 100% speed).
                       </HelpTip>
                     </HeadTip>
@@ -155,7 +155,7 @@ export function StationDrawer({ plan, select, pos, onClose }: StepProps & { pos:
                         {it.no} · {it.op.name}
                       </div>
                       <div className="text-[11px] text-slate-400">
-                        {it.op.machine} · SMV {fmt(it.op.smv, 4)}
+                        Seq {it.op.seq} · {it.op.machine} · SMV {fmt(it.op.smv, 4)}
                       </div>
                     </td>
                     <td className="td text-right">{pct(it.share)}</td>
