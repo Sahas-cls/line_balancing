@@ -13,10 +13,11 @@
  * planBulletin() works everything out without writing; applyBulletin() writes it in one transaction.
  */
 import type ExcelJS from 'exceljs';
-import type { OperationCategory } from '@prisma/client';
+import type { OperationCategory, Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../lib/errors.js';
 import { cellRef, loadWorkbook, norm, num, text } from '../lib/excel.js';
+import { figures, headcountOf, lineSmvOf, pitchTime, round, suggestReqEmployees, suggestReqMachines } from '../lib/obd.js';
 import { KEY_RE } from '../master/fields.js';
 import { withDecision, type Decisions, type Issue } from './issues.js';
 
@@ -34,12 +35,21 @@ interface SheetRow {
   opNoCol: number;
   smvCol: number;
   smv: number | null;
+  /** WORK AIDS column (FOLDER, HELPER TABLE…); undefined when the sheet has no such column. */
+  workAid?: string | null;
+}
+
+export interface Headcount {
+  operators: number | null;
+  helpers: number | null;
 }
 
 export interface BulletinSheet {
   sheetName: string;
   style: { code: string; product: string | null; buyer: string | null };
   rows: SheetRow[];
+  /** The footer's "MO + HLP" cells (machine operators, helpers), when the sheet has them. */
+  headcount: (Headcount & { where: string }) | null;
 }
 
 /* ---------------- parse ---------------- */
@@ -100,6 +110,7 @@ export async function parseBulletin(buffer: Buffer): Promise<BulletinSheet> {
   const mcSmvCol = col.MCSMV ?? col.SMV;
   if (!opCol || !mcSmvCol) throw new HttpError(400, 'The OB GSD header has no "NO" or "MC SMV" column.', 'VALIDATION');
   const hlpSmvCol = col.HLPSMV ?? 0;
+  const workAidCol = col.WORKAIDS ?? col.WORKAID ?? 0;
 
   /* style block above the header: label in one cell, value further right (after a "-") */
   const headerValue = (labels: string[]) => {
@@ -160,10 +171,32 @@ export async function parseBulletin(buffer: Buffer): Promise<BulletinSheet> {
       opNoCol: opCol,
       smvCol: mcSmvCol,
       smv,
+      ...(workAidCol ? { workAid: text(ws, r, workAidCol).slice(0, 120) || null } : {}),
     });
   }
   if (!rows.length) throw new HttpError(400, 'No operations found under the OB GSD header.', 'VALIDATION');
-  return { sheetName: ws.name, style, rows };
+  return { sheetName: ws.name, style, rows, headcount: findHeadcount(ws, hr) };
+}
+
+/** "MO + HLP | 11 | 1" in the footer: the first two numbers right of the label are operators and helpers. */
+const HEADCOUNT_LABEL = /^MOS?\+HE?LP?(ER)?S?$/;
+function findHeadcount(ws: ExcelJS.Worksheet, headerRow: number): BulletinSheet['headcount'] {
+  for (let r = headerRow + 1; r <= ws.rowCount; r++) {
+    for (let c = 1; c <= Math.min(ws.columnCount, 40); c++) {
+      if (!HEADCOUNT_LABEL.test(norm(text(ws, r, c)))) continue;
+      const found: number[] = [];
+      for (let k = c + 1; k <= c + 6 && found.length < 2; k++) {
+        const n = num(ws, r, k);
+        if (n != null) found.push(n);
+      }
+      const whole = (n: number | undefined) => (n != null && Number.isInteger(n) && n >= 0 && n <= 999 ? n : null);
+      const operators = whole(found[0]);
+      const helpers = whole(found[1]);
+      if (operators == null && helpers == null) return null;
+      return { operators, helpers, where: `Sheet '${ws.name}' · ${cellRef(r, c)}` };
+    }
+  }
+  return null;
 }
 
 /* ---------------- plan ---------------- */
@@ -194,13 +227,31 @@ export interface PlanRow {
   machineCode: string | null;
   machine: { id: number; code: string } | null;
   smv: number | null;
+  /** Undefined when the sheet has no WORK AIDS column: the operation keeps its work aid. */
+  workAid?: string | null;
   action: RowAction;
   changes: string[];
+  /** OBD: counts in the line SMV and MAN LVL. */
+  inLineSmv: boolean;
+  reqEmployees: number | null;
+  reqMachines: number | null;
+  target100: number | null;
+  manLevel: number | null;
+  balanceLevel: number | null;
 }
 
 export type BulletinPlan = Awaited<ReturnType<typeof planBulletin>>;
 
-export async function planBulletin(sheet: BulletinSheet, decisions: Decisions) {
+/**
+ * Sewing operations, and helper operations listed between them (H2 "Neck edge piping cut" in the workbook), count
+ * in the line SMV. Rows under a HELPER / QC / FINISHING heading (iron, QC tables, packing) do not.
+ */
+const inLine = (category: OperationCategory, heading: OperationCategory | null) => heading == null && (category === 'SEWING' || category === 'HELPER');
+
+/** Headcount typed on the import page; overrides the workbook's "MO + HLP". */
+export type HeadcountOverride = Partial<Headcount>;
+
+export async function planBulletin(sheet: BulletinSheet, decisions: Decisions, typed: HeadcountOverride = {}) {
   const where = (r: number, c: number) => `Sheet '${sheet.sheetName}' · ${cellRef(r, c)}`;
   const [factories, machines, style] = await Promise.all([
     prisma.factory.findMany({ where: { deletedAt: null }, select: { code: true } }),
@@ -214,8 +265,25 @@ export async function planBulletin(sheet: BulletinSheet, decisions: Decisions) {
         deletedAt: true,
         sequenceConfirmedAt: true,
         sequenceConfirmedBy: { select: { username: true } },
+        plannedOperators: true,
+        plannedHelpers: true,
         operations: {
-          select: { id: true, opNo: true, seq: true, unplaced: true, name: true, section: true, category: true, machineTypeId: true, smv: true, deletedAt: true },
+          select: {
+            id: true,
+            opNo: true,
+            seq: true,
+            unplaced: true,
+            name: true,
+            section: true,
+            category: true,
+            machineTypeId: true,
+            smv: true,
+            deletedAt: true,
+            inLineSmv: true,
+            reqEmployees: true,
+            reqMachines: true,
+            workAid: true,
+          },
         },
       },
     }),
@@ -318,7 +386,24 @@ export async function planBulletin(sheet: BulletinSheet, decisions: Decisions) {
       if (i.decision === 'skip') skip = true;
     }
 
-    const base = { rowNo: r.rowNo, opNo, name: r.name, category, section: r.section, machineText: r.machineText, machineCode, machine, smv: r.smv };
+    const base = {
+      rowNo: r.rowNo,
+      opNo,
+      name: r.name,
+      category,
+      section: r.section,
+      machineText: r.machineText,
+      machineCode,
+      machine,
+      smv: r.smv,
+      ...('workAid' in r ? { workAid: r.workAid ?? null } : {}),
+      inLineSmv: inLine(category, r.headingCategory),
+      reqEmployees: null,
+      reqMachines: null,
+      target100: null,
+      manLevel: null,
+      balanceLevel: null,
+    };
     if (skip || !opNo) {
       rows.push({ ...base, seq: null, unplaced: false, action: skip ? 'skip' : 'pending', changes: [] });
       continue;
@@ -347,11 +432,17 @@ export async function planBulletin(sheet: BulletinSheet, decisions: Decisions) {
       if ((current.section ?? null) !== r.section) changes.push('section');
       if (current.category !== category) changes.push('category');
       if ((current.machineTypeId ?? null) !== (machine?.id ?? null)) changes.push('machine');
+      if ('workAid' in r && (current.workAid ?? null) !== (r.workAid ?? null)) changes.push('work aid');
       if (r.smv != null && Number(current.smv) !== r.smv) changes.push(`SMV ${Number(current.smv)} → ${r.smv}`);
+      if (current.inLineSmv !== base.inLineSmv) changes.push(base.inLineSmv ? 'now counts in line SMV' : 'no longer counts in line SMV');
       action = changes.length ? 'update' : 'same';
     }
     rows.push({ ...base, seq: position, unplaced, action, changes });
   }
+
+  /* OBD: headcount, MAN LVL, and the suggested REQ EMP / REQ MC's */
+  const obd = planObd(rows, sheet, typed, style, raise);
+  for (const r of rows) if (r.action === 'same' && r.changes.length) r.action = 'update';
 
   /* operations in the app that the workbook no longer has */
   const missing = (style?.operations ?? []).filter((o) => !o.deletedAt && !used.has(o.opNo.toUpperCase()));
@@ -383,6 +474,7 @@ export async function planBulletin(sheet: BulletinSheet, decisions: Decisions) {
   if (nameChanged) notes.push(`${nameChanged} operation names had a GSD reference after " - "; only the part before it is stored.`);
   const nonSewing = rows.filter((r) => r.action !== 'skip' && r.action !== 'pending' && r.category !== 'SEWING');
   if (nonSewing.length) notes.push(`${nonSewing.length} helper / QC / finishing operations are stored but not used for balancing.`);
+  notes.push(...obd.notes);
 
   const kept = rows.filter((r) => r.action !== 'skip' && r.action !== 'pending');
   const summary = {
@@ -402,10 +494,116 @@ export async function planBulletin(sheet: BulletinSheet, decisions: Decisions) {
       noMachine: kept.filter((r) => !r.machine && needsMachine(r.category)).length,
       sewingSmv: Math.round(kept.filter((r) => r.category === 'SEWING').reduce((t, r) => t + (r.smv ?? 0), 0) * 10_000) / 10_000,
     },
+    obd: obd.summary,
     notes,
     preview: rows,
   };
-  return { summary, issues, rows, toRemove, style: sheet.style, existingStyle: style, keepOrder, newCount };
+  return { summary, issues, rows, toRemove, style: sheet.style, existingStyle: style, keepOrder, newCount, headcount: obd.headcount };
+}
+
+type ExistingStyle = {
+  plannedOperators: number | null;
+  plannedHelpers: number | null;
+  operations: { opNo: string; smv: Prisma.Decimal; deletedAt: Date | null; inLineSmv: boolean; reqEmployees: Prisma.Decimal | null; reqMachines: number | null }[];
+} | null;
+
+/**
+ * Fills the OBD figures of the rows to be saved.
+ *
+ * Headcount: typed on the import page, else the OB GSD "MO + HLP" cells, else what the style already has.
+ * REQ EMP / REQ MC's: suggested from MAN LVL. On a re-import with the same headcount and the same in-line SMVs the
+ * values already in the app are kept, so the IE's own changes survive; otherwise every row gets the new suggestion.
+ */
+function planObd(rows: PlanRow[], sheet: BulletinSheet, typed: HeadcountOverride, style: ExistingStyle, raise: (i: Omit<Issue, 'decision'>) => Issue) {
+  const notes: string[] = [];
+  const stored = style && (style.plannedOperators != null || style.plannedHelpers != null) ? { operators: style.plannedOperators, helpers: style.plannedHelpers } : null;
+  const isTyped = typed.operators != null || typed.helpers != null;
+  const headcount: Headcount | null = isTyped
+    ? { operators: typed.operators ?? null, helpers: typed.helpers ?? null }
+    : sheet.headcount
+      ? { operators: sheet.headcount.operators, helpers: sheet.headcount.helpers }
+      : stored;
+  const source = isTyped ? 'typed' : sheet.headcount ? 'sheet' : stored ? 'style' : null;
+  const heads = headcount ? headcountOf(headcount.operators, headcount.helpers) : null;
+
+  const kept = rows.filter((r) => r.action !== 'skip' && r.action !== 'pending' && r.smv != null);
+  const line = kept.filter((r) => r.inLineSmv);
+  const lineSmv = lineSmvOf(line.map((r) => ({ smv: r.smv!, inLineSmv: true })));
+  const pitch = pitchTime(lineSmv, heads);
+
+  if (!heads) {
+    raise({
+      id: 'headcount',
+      kind: 'NO_HEADCOUNT',
+      severity: 'error',
+      where: 'Import settings',
+      text:
+        `Enter the planned headcount (machine operators and helpers) above. MAN LVL, REQ EMP and REQ MC's are worked out from it` +
+        (sheet.headcount ? '.' : ', and the OB GSD has no "MO + HLP" cells.'),
+      options: [],
+    });
+  }
+
+  const live = new Map((style?.operations ?? []).filter((o) => !o.deletedAt).map((o) => [o.opNo.toUpperCase(), o]));
+  const oldLine = [...live.values()].filter((o) => o.inLineSmv);
+  const sameInputs =
+    style != null &&
+    heads === headcountOf(style.plannedOperators, style.plannedHelpers) &&
+    oldLine.length === line.length &&
+    line.every((r) => {
+      const o = live.get(r.opNo!.toUpperCase());
+      return o?.inLineSmv && Number(o.smv) === r.smv && o.reqEmployees != null;
+    });
+
+  const suggested = pitch ? suggestReqEmployees(line.map((r) => r.smv! / pitch), heads!) : [];
+  const fmtN = (n: number | null) => (n == null ? '—' : String(n));
+  for (const r of kept) {
+    const o = live.get(r.opNo!.toUpperCase());
+    const oldEmp = o?.reqEmployees == null ? null : Number(o.reqEmployees);
+    const oldMc = o?.reqMachines ?? null;
+    const i = line.indexOf(r);
+    if (i >= 0 && pitch && !sameInputs) {
+      r.reqEmployees = suggested[i]!;
+      r.reqMachines = suggestReqMachines(r.reqEmployees);
+    } else {
+      // Off-line rows (iron, QC tables) and unchanged bulletins keep what the IE entered.
+      r.reqEmployees = oldEmp;
+      r.reqMachines = oldMc;
+    }
+    Object.assign(r, figures({ smv: r.smv!, inLineSmv: r.inLineSmv, reqEmployees: r.reqEmployees }, pitch));
+    if (o && oldEmp !== r.reqEmployees) r.changes.push(`REQ EMP ${fmtN(oldEmp)} → ${fmtN(r.reqEmployees)}`);
+    if (o && oldMc !== r.reqMachines) r.changes.push(`REQ MC's ${fmtN(oldMc)} → ${fmtN(r.reqMachines)}`);
+  }
+
+  if (heads && pitch) {
+    const from = { typed: 'typed on this page', sheet: `from ${sheet.headcount?.where ?? 'the OB GSD'}`, style: 'already set on the style' }[source!];
+    notes.push(
+      `Planned headcount ${headcount!.operators ?? 0} operators + ${headcount!.helpers ?? 0} helpers (${from}): pitch time ${round(pitch, 4)} min ` +
+        `= line SMV ${lineSmv} ÷ ${heads}.`,
+    );
+    notes.push(
+      sameInputs
+        ? "Headcount and line SMVs are unchanged, so the REQ EMP and REQ MC's already in the app are kept."
+        : `REQ EMP is suggested from MAN LVL in half-person steps adding up to ${heads}, and REQ MC's as REQ EMP rounded up. Change them on the Operations page if needed.`,
+    );
+  }
+  const offLine = kept.filter((r) => !r.inLineSmv && r.reqEmployees == null).length;
+  if (offLine) notes.push(`${offLine} helper / QC / finishing row${offLine === 1 ? ' has' : 's have'} no REQ EMP: enter ${offLine === 1 ? 'it' : 'them'} on the Operations page.`);
+
+  return {
+    headcount: heads ? headcount : null,
+    notes,
+    summary: {
+      operators: headcount?.operators ?? null,
+      helpers: headcount?.helpers ?? null,
+      source,
+      sheetHeadcount: sheet.headcount ? { operators: sheet.headcount.operators, helpers: sheet.headcount.helpers } : null,
+      lineSmv,
+      pitch: pitch == null ? null : round(pitch, 6),
+      reqEmployees: round(kept.reduce((t, r) => t + (r.reqEmployees ?? 0), 0), 2),
+      reqMachines: kept.reduce((t, r) => t + (r.reqMachines ?? 0), 0),
+    },
+  };
 }
 
 /* ---------------- apply ---------------- */
@@ -413,12 +611,13 @@ export async function planBulletin(sheet: BulletinSheet, decisions: Decisions) {
 export async function applyBulletin(plan: BulletinPlan) {
   return prisma.$transaction(async (tx) => {
     const s = plan.existingStyle;
+    const heads = plan.headcount ? { plannedOperators: plan.headcount.operators, plannedHelpers: plan.headcount.helpers } : {};
     const style = s
       ? await tx.style.update({
           where: { id: s.id },
-          data: { deletedAt: null, product: s.product ?? plan.style.product, buyer: s.buyer ?? plan.style.buyer },
+          data: { deletedAt: null, product: s.product ?? plan.style.product, buyer: s.buyer ?? plan.style.buyer, ...heads },
         })
-      : await tx.style.create({ data: { code: plan.style.code, product: plan.style.product, buyer: plan.style.buyer } });
+      : await tx.style.create({ data: { code: plan.style.code, product: plan.style.product, buyer: plan.style.buyer, ...heads } });
 
     const current = new Map((s?.operations ?? []).map((o) => [o.opNo.toUpperCase(), o]));
     let created = 0;
@@ -433,6 +632,10 @@ export async function applyBulletin(plan: BulletinPlan) {
         category: r.category,
         machineTypeId: r.machine?.id ?? null,
         smv: r.smv,
+        ...(r.workAid !== undefined ? { workAid: r.workAid } : {}),
+        inLineSmv: r.inLineSmv,
+        reqEmployees: r.reqEmployees,
+        reqMachines: r.reqMachines,
         deletedAt: null,
       };
       const old = current.get(r.opNo.toUpperCase());

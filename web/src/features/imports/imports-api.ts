@@ -10,7 +10,7 @@ export type Category = 'SEWING' | 'HELPER' | 'QC' | 'FINISHING';
 
 export interface Issue {
   id: string;
-  kind: 'NO_OP_NO' | 'DUP_OP_NO' | 'UNKNOWN_MACHINE' | 'NO_SMV' | 'MISSING_IN_SHEET' | 'PICK_LINE';
+  kind: 'NO_OP_NO' | 'DUP_OP_NO' | 'UNKNOWN_MACHINE' | 'NO_SMV' | 'MISSING_IN_SHEET' | 'PICK_LINE' | 'NO_HEADCOUNT';
   severity: 'error' | 'warning';
   where: string;
   text: string;
@@ -46,6 +46,26 @@ export interface BulletinRow {
   smv: number | null;
   action: 'create' | 'update' | 'same' | 'skip' | 'pending';
   changes: string[];
+  workAid?: string | null;
+  /** OBD figures. Missing on imports checked before they existed. */
+  inLineSmv?: boolean;
+  reqEmployees?: number | null;
+  reqMachines?: number | null;
+  target100?: number | null;
+  manLevel?: number | null;
+  balanceLevel?: number | null;
+}
+
+export interface BulletinObd {
+  operators: number | null;
+  helpers: number | null;
+  /** Where the headcount came from: typed on the page, the OB GSD "MO + HLP" cells, or the style as saved. */
+  source: 'typed' | 'sheet' | 'style' | null;
+  sheetHeadcount: { operators: number | null; helpers: number | null } | null;
+  lineSmv: number;
+  pitch: number | null;
+  reqEmployees: number;
+  reqMachines: number;
 }
 
 export interface BulletinSummary {
@@ -56,6 +76,7 @@ export interface BulletinSummary {
   errors: number;
   warnings: number;
   counts: { create: number; update: number; same: number; skip: number; pending: number; remove: number; noMachine: number; sewingSmv: number };
+  obd?: BulletinObd;
   notes: string[];
   preview: BulletinRow[];
 }
@@ -73,7 +94,7 @@ export interface SkillSummary {
 export interface ImportDetail extends ImportListItem {
   summary: BulletinSummary | SkillSummary;
   issues: Issue[];
-  options: { lineId?: number | null; columnMap?: Record<string, Resolution> };
+  options: { lineId?: number | null; columnMap?: Record<string, Resolution>; operators?: number | null; helpers?: number | null };
   result: Record<string, number | string | boolean> | null;
 }
 

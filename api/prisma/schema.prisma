@@ -32,20 +32,21 @@ model Factory {
 
 /// Sewing lines, the factory they belong to and the style they are running.
 model Line {
-  id             Int           @id @default(autoincrement())
-  code           String        @unique @db.VarChar(20)
-  name           String        @db.VarChar(60)
-  factoryId      Int           @map("factory_id")
-  supervisor     String?       @db.VarChar(120)
-  currentStyleId Int?          @map("current_style_id")
-  isActive       Boolean       @default(true) @map("is_active")
-  createdAt      DateTime      @default(now()) @map("created_at")
-  updatedAt      DateTime      @updatedAt @map("updated_at")
-  deletedAt      DateTime?     @map("deleted_at")
-  factory        Factory       @relation(fields: [factoryId], references: [id], onDelete: Restrict)
-  currentStyle   Style?        @relation(fields: [currentStyleId], references: [id], onDelete: SetNull)
+  id             Int             @id @default(autoincrement())
+  code           String          @unique @db.VarChar(20)
+  name           String          @db.VarChar(60)
+  factoryId      Int             @map("factory_id")
+  supervisor     String?         @db.VarChar(120)
+  currentStyleId Int?            @map("current_style_id")
+  isActive       Boolean         @default(true) @map("is_active")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+  deletedAt      DateTime?       @map("deleted_at")
+  factory        Factory         @relation(fields: [factoryId], references: [id], onDelete: Restrict)
+  currentStyle   Style?          @relation(fields: [currentStyleId], references: [id], onDelete: SetNull)
   operators      Operator[]
   machines       LineMachine[]
+  balancingPlans BalancingPlan[]
 
   @@index([factoryId])
   @@index([currentStyleId])
@@ -55,21 +56,26 @@ model Line {
 
 /// A garment style. Its operations are the operation bulletin (OB) the optimiser balances.
 model Style {
-  id                    Int         @id @default(autoincrement())
-  code                  String      @unique @db.VarChar(30)
-  product               String?     @db.VarChar(120)
-  buyer                 String?     @db.VarChar(80)
-  description           String?     @db.VarChar(255)
-  isActive              Boolean     @default(true) @map("is_active")
-  createdAt             DateTime    @default(now()) @map("created_at")
-  updatedAt             DateTime    @updatedAt @map("updated_at")
-  deletedAt             DateTime?   @map("deleted_at")
+  id                    Int             @id @default(autoincrement())
+  code                  String          @unique @db.VarChar(30)
+  product               String?         @db.VarChar(120)
+  buyer                 String?         @db.VarChar(80)
+  description           String?         @db.VarChar(255)
+  isActive              Boolean         @default(true) @map("is_active")
+  createdAt             DateTime        @default(now()) @map("created_at")
+  updatedAt             DateTime        @updatedAt @map("updated_at")
+  deletedAt             DateTime?       @map("deleted_at")
   /// Set when an IE user confirms the operation sequence in the sequence editor; cleared when the order changes.
-  sequenceConfirmedAt   DateTime?   @map("sequence_confirmed_at")
-  sequenceConfirmedById Int?        @map("sequence_confirmed_by_id")
-  sequenceConfirmedBy   User?       @relation(fields: [sequenceConfirmedById], references: [id], onDelete: SetNull)
+  sequenceConfirmedAt   DateTime?       @map("sequence_confirmed_at")
+  sequenceConfirmedById Int?            @map("sequence_confirmed_by_id")
+  sequenceConfirmedBy   User?           @relation(fields: [sequenceConfirmedById], references: [id], onDelete: SetNull)
+  /// Planned headcount: the OBD "MO's" and "HEL's". Pitch time = line SMV ÷ (operators + helpers) and
+  /// MAN LVL = SMV ÷ pitch time. Read from the OB GSD "MO + HLP" cells at import, or typed in.
+  plannedOperators      Int?            @map("planned_operators") @db.SmallInt
+  plannedHelpers        Int?            @map("planned_helpers") @db.SmallInt
   operations            Operation[]
   lines                 Line[]
+  balancingPlans        BalancingPlan[]
 
   @@index([deletedAt])
   @@map("styles")
@@ -125,6 +131,17 @@ model Operation {
   deletedAt     DateTime?         @map("deleted_at")
   style         Style             @relation(fields: [styleId], references: [id], onDelete: Restrict)
   machineType   MachineType?      @relation(fields: [machineTypeId], references: [id], onDelete: Restrict)
+  stationTasks  StationTask[]
+
+  // OBD (operation breakdown). 100% TGT, MAN LVL and BLS LVL are not stored: they are worked out when read
+  // (api/src/lib/obd.ts), so they never go stale when an SMV or the style's planned headcount changes.
+  /// Counts in the line SMV and MAN LVL (the OBD top table): sewing operations and the helper operations listed
+  /// between them in the OB GSD. Helper, QC and finishing rows under their own heading do not.
+  inLineSmv    Boolean  @default(false) @map("in_line_smv")
+  /// REQ EMP: people planned on this operation. Suggested from MAN LVL at import; the IE may change it.
+  reqEmployees Decimal? @map("req_employees") @db.Decimal(5, 2)
+  /// REQ MC's: machines (or tables) planned for this operation. Suggested as REQ EMP rounded up.
+  reqMachines  Int?     @map("req_machines") @db.SmallInt
 
   @@unique([styleId, opNo])
   @@index([machineTypeId])
@@ -155,6 +172,7 @@ model Operator {
   machineSkills   OperatorMachineSkill[]
   operationSkills OperatorOperationSkill[]
   skillHistory    SkillRatingHistory[]
+  stations        BalancingStation[]
 
   @@index([lineId])
   @@index([deletedAt])
@@ -279,6 +297,8 @@ model User {
   createdSettings       FactorySettings[]    @relation("SettingsCreatedBy")
   settingChanges        SettingChange[]
   permissions           UserPagePermission[]
+  createdPlans          BalancingPlan[]      @relation("PlanCreatedBy")
+  planEvents            PlanEvent[]          @relation("PlanEventBy")
 
   @@index([factoryId])
   @@index([deletedAt])
@@ -389,6 +409,7 @@ model FactorySettings {
   effConfirmedBy             User?           @relation("EfficiencyConfirmedBy", fields: [effConfirmedById], references: [id], onDelete: Restrict)
   createdBy                  User?           @relation("SettingsCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   changes                    SettingChange[]
+  balancingPlans             BalancingPlan[]
 
   @@unique([factoryId, version])
   @@index([effConfirmedById])
@@ -414,4 +435,117 @@ model SettingChange {
   @@index([changedById])
   @@index([settingsId])
   @@map("setting_changes")
+}
+
+/**
+ * ───────────── Line balancing ─────────────
+ */
+
+enum PlanStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  ACTIVE
+  ARCHIVED
+}
+
+enum PlanSource {
+  OPTIMISER
+  MANUAL
+  WORKBOOK
+}
+
+/// One balancing proposal for a line running a style: which operator does which share of which operation, station
+/// by station (the IE workbook's Layout sheet). Made by the CP-SAT optimiser or by editing another plan. Only a
+/// DRAFT changes; editing any other plan makes a new draft. One plan per line is ACTIVE.
+model BalancingPlan {
+  id           Int                @id @default(autoincrement())
+  lineId       Int                @map("line_id")
+  styleId      Int                @map("style_id")
+  /// The factory settings version the run used (efficiencies, shift, rules defaults).
+  settingsId   Int                @map("settings_id")
+  parentPlanId Int?               @map("parent_plan_id")
+  /// "Proposal 3", per line.
+  number       Int
+  name         String             @db.VarChar(120)
+  source       PlanSource
+  status       PlanStatus         @default(DRAFT)
+  /// MAX_OUTPUT | MIN_MANPOWER | MIN_MOVEMENTS | BALANCE; null for a hand-made plan.
+  objective    String?            @db.VarChar(20)
+  /// skill | standard
+  basis        String             @db.VarChar(10)
+  targetDay    Int                @map("target_day")
+  /// Operator ids marked present for the run.
+  present      Json
+  /// The rules the run used: minSkillLevel, maxOpsPerOperator, maxMachineTypesPerOperator, maxOperatorsPerOperation, minShareMinutes.
+  rules        Json
+  /// Solver answer: status, note, ms, binding, atLimit, engine.
+  solve        Json?
+  /// Output, LBE, line efficiency… worked out when saved (lists and dashboards read these).
+  metrics      Json?
+  comment      String             @default("") @db.VarChar(500)
+  createdById  Int?               @map("created_by_id")
+  createdAt    DateTime           @default(now()) @map("created_at")
+  updatedAt    DateTime           @updatedAt @map("updated_at")
+  line         Line               @relation(fields: [lineId], references: [id], onDelete: Restrict)
+  style        Style              @relation(fields: [styleId], references: [id], onDelete: Restrict)
+  settings     FactorySettings    @relation(fields: [settingsId], references: [id], onDelete: Restrict)
+  parent       BalancingPlan?     @relation("PlanParent", fields: [parentPlanId], references: [id], onDelete: SetNull)
+  children     BalancingPlan[]    @relation("PlanParent")
+  createdBy    User?              @relation("PlanCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  stations     BalancingStation[]
+  events       PlanEvent[]
+
+  @@unique([lineId, number])
+  @@index([lineId, status])
+  @@index([styleId])
+  @@index([settingsId])
+  @@index([parentPlanId])
+  @@index([createdById])
+  @@map("balancing_plans")
+}
+
+/// One workstation (one operator) of a plan. pos 1, 3, 5… are on the left of the line, 2, 4, 6… on the right.
+model BalancingStation {
+  id         Int           @id @default(autoincrement())
+  planId     Int           @map("plan_id")
+  pos        Int           @db.SmallInt
+  operatorId Int?          @map("operator_id")
+  plan       BalancingPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  operator   Operator?     @relation(fields: [operatorId], references: [id], onDelete: SetNull)
+  tasks      StationTask[]
+
+  @@unique([planId, pos])
+  @@index([operatorId])
+  @@map("balancing_stations")
+}
+
+/// The share (0–1) of an operation a station does. The shares of one operation add up to 1 across a plan.
+model StationTask {
+  id          Int              @id @default(autoincrement())
+  stationId   Int              @map("station_id")
+  operationId Int              @map("operation_id")
+  share       Decimal          @db.Decimal(5, 4)
+  station     BalancingStation @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  operation   Operation        @relation(fields: [operationId], references: [id], onDelete: Restrict)
+
+  @@unique([stationId, operationId])
+  @@index([operationId])
+  @@map("station_tasks")
+}
+
+/// Approval trail of a plan: created, edited, submitted, approved, sent back, activated, archived.
+model PlanEvent {
+  id      Int           @id @default(autoincrement())
+  planId  Int           @map("plan_id")
+  userId  Int?          @map("user_id")
+  action  String        @db.VarChar(30)
+  comment String        @default("") @db.VarChar(500)
+  at      DateTime      @default(now())
+  plan    BalancingPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  user    User?         @relation("PlanEventBy", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([planId, at])
+  @@index([userId])
+  @@map("plan_events")
 }

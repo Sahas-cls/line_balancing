@@ -7,6 +7,7 @@
  *   GET    /:id                 one row
  *   POST   /                    create (re-adding a deleted code restores that record with the new values)
  *   PUT    /:id                 update (fields in `lockedOnEdit` are ignored)
+ *   PATCH  /:id                 change only the `inlineFields` sent (inline edit in the list)
  *   GET    /:id/delete-check    what blocks a delete, or what else a delete changes
  *   DELETE /:id                 soft delete; 409 IN_USE while something still refers to it
  *   POST   /:id/restore         undo a delete
@@ -53,6 +54,10 @@ export interface ResourceDef<Row extends BaseRow> {
   schema: AnyZodObject;
   lockedOnEdit?: string[];
   toDto(row: Row): unknown;
+  /** Fields that may be changed one at a time from the list (PATCH /:id); validated by the same schema. */
+  inlineFields?: string[];
+  /** List only: DTOs with figures that need other rows (e.g. an operation's MAN LVL needs its style's line SMV). */
+  decorate?(rows: Row[]): Promise<unknown[]>;
   /** 'factory AVS · Avissawella plant' */
   describe(row: Row): string;
   optionLabel(row: Row): string;
@@ -154,7 +159,7 @@ export function createResourceRouter<Row extends BaseRow>(def: ResourceDef<Row>)
       def.summary?.({ AND: [alive, ...filters] }),
     ]);
     res.json({
-      data: rows.map((r) => def.toDto(r)),
+      data: def.decorate ? await def.decorate(rows) : rows.map((r) => def.toDto(r)),
       meta: { page: p.page, pageSize: p.pageSize, total, pageCount: Math.max(1, Math.ceil(total / p.pageSize)) },
       summary,
     });
@@ -207,6 +212,20 @@ export function createResourceRouter<Row extends BaseRow>(def: ResourceDef<Row>)
     const row = await def.delegate.update({ where: { id: existing.id }, data, include });
     res.json({ data: def.toDto(row) });
   });
+
+  /* ---------- inline edit: only the listed scalar fields, only those sent ---------- */
+  if (def.inlineFields?.length) {
+    const inlineSchema = def.schema.pick(Object.fromEntries(def.inlineFields.map((k) => [k, true as const]))).partial().strict();
+    router.patch('/:id', async (req, res) => {
+      const existing = await findAlive(req.params.id);
+      const sent = parseBody(inlineSchema, req.body);
+      const data = Object.fromEntries(Object.entries(sent).filter(([k]) => k in (req.body ?? {})));
+      if (!Object.keys(data).length) throw new HttpError(400, `Send one of: ${def.inlineFields!.join(', ')}`, 'VALIDATION');
+      // No cross-record checks: inline fields are plain values, and the row's other fields are not touched.
+      const row = await def.delegate.update({ where: { id: existing.id }, data, include });
+      res.json({ data: def.toDto(row) });
+    });
+  }
 
   /* ---------- delete ---------- */
   router.get('/:id/delete-check', async (req, res) => {

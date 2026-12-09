@@ -231,6 +231,7 @@ function Review({ id, onGone }: { id: number; onGone: () => void }) {
       ) : (
         <>
           {d.kind === 'SKILL_MATRIX' && <SkillSettings d={d} busy={locked} onChange={(options) => update.mutate({ options })} />}
+          {d.kind === 'OPERATION_BULLETIN' && <HeadcountSettings d={d} busy={locked} onChange={(options) => update.mutate({ options })} />}
 
           {d.issues.length > 0 && (
             <>
@@ -466,6 +467,7 @@ function BulletinPreview({ s }: { s: BulletinSummary }) {
         </h3>
         <span className="text-xs text-slate-500">
           Sheet {s.sheet} · balancing SMV {fmt(c.sewingSmv, 4)}
+          {s.obd && <> · line SMV {fmt(s.obd.lineSmv, 4)}{s.obd.pitch != null && <> · pitch {fmt(s.obd.pitch, 4)} · REQ EMP {fmt(s.obd.reqEmployees, 1)} · REQ MC's {s.obd.reqMachines}</>}</>}
         </span>
       </div>
       <div className="mb-3 flex flex-wrap gap-1.5">
@@ -478,7 +480,7 @@ function BulletinPreview({ s }: { s: BulletinSummary }) {
         {c.noMachine > 0 && <Badge tone="red">{c.noMachine} without machine</Badge>}
       </div>
       <div className="overflow-x-auto rounded-lg border border-slate-200 scroll-thin">
-        <table className="w-full min-w-[640px]">
+        <table className="w-full min-w-[960px]">
           <thead className="bg-slate-50">
             <tr>
               <th className="th">Seq</th>
@@ -487,6 +489,12 @@ function BulletinPreview({ s }: { s: BulletinSummary }) {
               <th className="th">Category</th>
               <th className="th">Machine</th>
               <th className="th text-right">SMV</th>
+              <th className="th">Work aids</th>
+              <th className="th text-right" title="60 ÷ SMV">100% TGT</th>
+              <th className="th text-right" title="SMV ÷ pitch time">MAN LVL</th>
+              <th className="th text-right" title="Suggested: MAN LVL in half-person steps adding up to the headcount">REQ EMP</th>
+              <th className="th text-right" title="Suggested: REQ EMP rounded up">REQ MC's</th>
+              <th className="th text-right" title="REQ EMP ÷ MAN LVL">BLS LVL</th>
               <th className="th">Action</th>
             </tr>
           </thead>
@@ -510,6 +518,22 @@ function BulletinPreview({ s }: { s: BulletinSummary }) {
                   )}
                 </td>
                 <td className="td py-1.5 text-right tabular-nums">{fmt(r.smv, 4)}</td>
+                <td className="td py-1.5 whitespace-nowrap">{r.workAid || <span className="text-slate-400">—</span>}</td>
+                <td className="td py-1.5 text-right tabular-nums">{r.target100 == null ? '—' : fmt(r.target100, 1)}</td>
+                <td className="td py-1.5 text-right tabular-nums" title={r.inLineSmv === false ? 'Not in the line SMV' : undefined}>
+                  {r.manLevel == null ? <span className="text-slate-400">—</span> : fmt(r.manLevel, 2)}
+                </td>
+                <td className="td py-1.5 text-right tabular-nums">{r.reqEmployees == null ? <span className="text-slate-400">—</span> : fmt(r.reqEmployees, 1)}</td>
+                <td className="td py-1.5 text-right tabular-nums">{r.reqMachines ?? <span className="text-slate-400">—</span>}</td>
+                <td className="td py-1.5 text-right tabular-nums">
+                  {r.balanceLevel == null ? (
+                    <span className="text-slate-400">—</span>
+                  ) : (
+                    <span className={r.balanceLevel < 0.9 ? 'text-rose-600' : r.balanceLevel > 1.1 ? 'text-amber-600' : 'text-emerald-700'}>
+                      {fmt(r.balanceLevel * 100, 0)}%
+                    </span>
+                  )}
+                </td>
                 <td className="td py-1.5">
                   <span title={r.changes.join(', ')}>
                     <Badge tone={ACTION[r.action][1]}>{ACTION[r.action][0]}</Badge>
@@ -525,6 +549,59 @@ function BulletinPreview({ s }: { s: BulletinSummary }) {
         Helper and QC operations need no machine.
       </p>
     </div>
+  );
+}
+
+/**
+ * Planned headcount for the OBD. Prefilled from the OB GSD "MO + HLP" cells (or the style as saved); typing a value
+ * overrides it, and "Use workbook" clears the override.
+ */
+function HeadcountSettings({ d, busy, onChange }: { d: ImportDetail; busy: boolean; onChange: (o: ImportDetail['options']) => void }) {
+  const obd = (d.summary as BulletinSummary).obd;
+  const typed = d.options.operators != null || d.options.helpers != null;
+  const [mo, setMo] = useState('');
+  const [hel, setHel] = useState('');
+  useEffect(() => {
+    setMo(obd?.operators == null ? '' : String(obd.operators));
+    setHel(obd?.helpers == null ? '' : String(obd.helpers));
+  }, [obd?.operators, obd?.helpers]);
+
+  const whole = (s: string) => (s.trim() === '' ? null : Number(s));
+  const valid = (s: string) => s.trim() === '' || (/^\d{1,3}$/.test(s.trim()));
+  const dirty = whole(mo) !== (obd?.operators ?? null) || whole(hel) !== (obd?.helpers ?? null);
+  const from = !obd?.source ? 'Not in the workbook: enter it' : { typed: 'Typed here', sheet: 'From the OB GSD "MO + HLP"', style: 'As saved on the style' }[obd.source];
+
+  return (
+    <form
+      className="mb-4 rounded-lg border border-slate-200 p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valid(mo) && valid(hel) && (mo.trim() || hel.trim())) onChange({ operators: whole(mo), helpers: whole(hel) });
+      }}
+    >
+      <div className="mb-2 text-sm font-medium text-slate-800">Planned headcount</div>
+      <div className="flex flex-wrap items-end gap-3">
+        <div>
+          <label className="label" htmlFor="hc-mo">Machine operators (MO's)</label>
+          <input id="hc-mo" className="input w-28" inputMode="numeric" value={mo} disabled={busy} onChange={(e) => setMo(e.target.value)} />
+        </div>
+        <div>
+          <label className="label" htmlFor="hc-hel">Helpers (HEL's)</label>
+          <input id="hc-hel" className="input w-28" inputMode="numeric" value={hel} disabled={busy} onChange={(e) => setHel(e.target.value)} />
+        </div>
+        <button type="submit" className="btn-secondary btn-sm" disabled={busy || !dirty || !valid(mo) || !valid(hel) || !(mo.trim() || hel.trim())}>
+          Apply
+        </button>
+        {typed && obd?.sheetHeadcount && (
+          <button type="button" className="btn-ghost btn-sm" disabled={busy} onClick={() => onChange({ operators: null, helpers: null })}>
+            Use workbook ({obd.sheetHeadcount.operators ?? 0} + {obd.sheetHeadcount.helpers ?? 0})
+          </button>
+        )}
+      </div>
+      <p className="mt-1.5 text-xs text-slate-500">
+        {from}. Pitch time = line SMV ÷ headcount; MAN LVL = SMV ÷ pitch time. Saved on the style with the import.
+      </p>
+    </form>
   );
 }
 

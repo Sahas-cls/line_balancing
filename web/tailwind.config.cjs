@@ -8,7 +8,10 @@ module.exports = {
         lavender: { 50: '#f7f5ff', 100: '#efeafe', 200: '#ddd4fd', 300: '#c4b5fd' },
       },
       fontFamily: { sans: ['Inter', 'Segoe UI', 'system-ui', 'sans-serif'] },
-      boxShadow: { soft: '0 1px 2px rgb(15 23 42 / 0.04), 0 4px 16px rgb(15 23 42 / 0.06)' },
+      boxShadow: {
+        soft: '0 1px 2px rgb(15 23 42 / 0.04), 0 4px 16px rgb(15 23 42 / 0.06)',
+        lift: '0 2px 4px rgb(15 23 42 / 0.05), 0 12px 28px rgb(79 70 229 / 0.12)',
+      },
     },
   },
   plugins: [],

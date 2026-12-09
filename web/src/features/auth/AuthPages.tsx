@@ -28,24 +28,24 @@ function AuthLayout({ title, subtitle, children, footer }: { title: string; subt
     <div className="flex min-h-screen flex-col lg:flex-row">
       {/* Below lg the panel becomes a banner above the form: brand and headline only. */}
       <aside className="relative flex min-h-[15rem] flex-col justify-between gap-8 overflow-hidden bg-slate-950 px-6 pb-12 pt-6 sm:min-h-[18rem] sm:px-8 lg:w-1/2 lg:p-10">
-        <img src={authPanelPhoto} alt="" aria-hidden className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-center" />
+        <img src={authPanelPhoto} alt="" aria-hidden className="ken-burns pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-center" />
         {/* Darkens the left side and the bottom edge so the headline, feature list and footer stay readable. */}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-slate-950/85 via-slate-950/55 to-transparent" aria-hidden />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-slate-950/90 to-transparent" aria-hidden />
-        <div className="pointer-events-none absolute -left-24 -top-24 h-80 w-80 rounded-full bg-brand-600/30 blur-3xl" aria-hidden />
+        <div className="float-slow pointer-events-none absolute -left-24 -top-24 h-80 w-80 rounded-full bg-brand-600/30 blur-3xl" aria-hidden />
 
         <Brand />
 
-        <div className="relative">
+        <div className="rise-in relative">
           <h2 className="text-2xl font-semibold leading-tight tracking-tight text-white sm:text-3xl">
             Smarter line balancing
             <br />
             <span className="bg-gradient-to-r from-brand-300 to-violet-300 bg-clip-text text-transparent">for every sewing line.</span>
           </h2>
-          <ul className="mt-8 hidden space-y-5 lg:block">
+          <ul className="stagger mt-8 hidden space-y-5 lg:block">
             {FEATURES.map(({ icon: Icon, title, body }) => (
               <li key={title} className="flex gap-3">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/5 text-brand-300 ring-1 ring-white/10">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/5 text-brand-300 ring-1 ring-white/10 transition-all duration-300 hover:scale-110 hover:bg-brand-500/20">
                   <Icon className="h-4 w-4" aria-hidden />
                 </span>
                 <div>
@@ -68,7 +68,7 @@ function AuthLayout({ title, subtitle, children, footer }: { title: string; subt
         <div className="fade-in w-full max-w-sm">
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">{title}</h1>
           <p className="mt-1 text-sm text-slate-500">{subtitle}</p>
-          <div className="card mt-6 p-6">{children}</div>
+          <div className="card scale-in mt-6 p-6">{children}</div>
           <p className="mt-6 text-center text-sm text-slate-500">{footer}</p>
         </div>
       </main>
@@ -79,7 +79,7 @@ function AuthLayout({ title, subtitle, children, footer }: { title: string; subt
 function Brand({ dark = true }: { dark?: boolean }) {
   return (
     <div className="relative flex items-center gap-2.5">
-      <div className="grid h-9 w-9 place-items-center rounded-lg bg-gradient-to-br from-brand-500 to-violet-500 text-white">
+      <div className="grid h-9 w-9 place-items-center rounded-lg bg-gradient-to-br from-brand-500 to-violet-500 text-white shadow-lg shadow-brand-600/30 transition-transform duration-300 hover:rotate-6 hover:scale-110">
         <Scale className="h-4 w-4" aria-hidden />
       </div>
       <div>
@@ -95,7 +95,7 @@ function Brand({ dark = true }: { dark?: boolean }) {
 function FormError({ message }: { message: string | null }) {
   if (!message) return null;
   return (
-    <div className="mb-4 flex gap-2 rounded-lg bg-rose-50 p-3 text-sm text-rose-700" role="alert">
+    <div key={message} className="shake mb-4 flex gap-2 rounded-lg bg-rose-50 p-3 text-sm text-rose-700 ring-1 ring-rose-100" role="alert">
       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
       {message}
     </div>
@@ -153,10 +153,10 @@ function PasswordInput({ value, onChange, autoComplete, ...props }: { value: str
 
 function SubmitButton({ busy, children }: { busy: boolean; children: ReactNode }) {
   return (
-    <button type="submit" className="btn-primary w-full py-2.5" disabled={busy}>
+    <button type="submit" className="btn-primary group w-full py-2.5" disabled={busy}>
       {busy ? <Spinner className="border-white/40 border-t-white" /> : null}
       {children}
-      {!busy && <ArrowRight className="h-4 w-4" aria-hidden />}
+      {!busy && <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" aria-hidden />}
     </button>
   );
 }

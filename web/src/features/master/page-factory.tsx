@@ -17,13 +17,14 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, ArrowUpDown, Pencil, Plus, RotateCw, Search, Trash2 } from 'lucide-react';
 import clsx from 'clsx';
-import { EmptyState, PageHeader, Spinner } from '@/components/ui';
+import { EmptyState, PageHeader, Skeleton, Spinner } from '@/components/ui';
 import { PAGE_SIZES, Pagination } from '@/components/Pagination';
 import { errorMessage } from '@/lib/api';
 import { plural } from '@/lib/format';
 import { MasterTabs } from './MasterTabs';
 import { MasterFormModal } from './MasterForm';
 import { DeleteDialog } from './DeleteDialog';
+import { InlineCell } from './InlineCell';
 import { useCan } from '@/features/auth/auth-api';
 import { masterApi, masterKeys } from './master-api';
 import { masterPath } from './nav';
@@ -231,9 +232,9 @@ export function createMasterPage<T extends MasterRow>(cfg: MasterConfig<T>): Com
                       aria-sort={c.sortKey && sort === c.sortKey ? (dir === 'asc' ? 'ascending' : 'descending') : undefined}
                     >
                       {c.sortKey ? (
-                        <button className="inline-flex items-center gap-1 uppercase hover:text-slate-800" onClick={() => toggleSort(c.sortKey!)}>
+                        <button className="group inline-flex items-center gap-1 uppercase transition-colors hover:text-slate-800" onClick={() => toggleSort(c.sortKey!)}>
                           {c.header}
-                          {sort === c.sortKey ? (dir === 'asc' ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />) : <ArrowUpDown className="h-3 w-3 opacity-40" />}
+                          {sort === c.sortKey ? (dir === 'asc' ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />) : <ArrowUpDown className="h-3 w-3 opacity-40 transition-opacity group-hover:opacity-100" />}
                         </button>
                       ) : (
                         c.header
@@ -243,7 +244,7 @@ export function createMasterPage<T extends MasterRow>(cfg: MasterConfig<T>): Com
                   {(mayEdit || mayDelete) && <th className="th text-right">Actions</th>}
                 </tr>
               </thead>
-              <tbody className={clsx(rows.isPlaceholderData && 'opacity-60 transition-opacity')}>
+              <tbody className={clsx('stagger transition-opacity duration-200', rows.isPlaceholderData && 'opacity-60')}>
                 {emptyRequired ? (
                   <tr>
                     <td colSpan={colSpan}>
@@ -255,9 +256,15 @@ export function createMasterPage<T extends MasterRow>(cfg: MasterConfig<T>): Com
                     </td>
                   </tr>
                 ) : firstLoad ? (
-                  <tr>
-                    <td colSpan={colSpan} className="p-10 text-center"><Spinner /></td>
-                  </tr>
+                  Array.from({ length: 6 }, (_, i) => (
+                    <tr key={i} className="border-t border-slate-100" aria-hidden>
+                      {Array.from({ length: colSpan }, (_, j) => (
+                        <td key={j} className="td">
+                          <Skeleton className={clsx('h-3.5', j === 0 ? 'w-12' : j % 3 === 1 ? 'w-40' : 'w-20')} />
+                        </td>
+                      ))}
+                    </tr>
+                  ))
                 ) : rows.isError && !rows.data ? (
                   <tr>
                     <td colSpan={colSpan} className="p-8 text-center">
@@ -283,9 +290,11 @@ export function createMasterPage<T extends MasterRow>(cfg: MasterConfig<T>): Com
                   </tr>
                 ) : (
                   data.map((row) => (
-                    <tr key={row.id} className="border-t border-slate-100 hover:bg-slate-50/60">
+                    <tr key={row.id} className="border-t border-slate-100 hover:bg-brand-50/40">
                       {cfg.columns.map((c) => (
-                        <td key={c.header} className={clsx('td', c.className)}>{c.cell(row)}</td>
+                        <td key={c.header} className={clsx('td', c.className)}>
+                          {c.inline && mayEdit ? <InlineCell cfg={cfg} row={row} edit={c.inline}>{c.cell(row)}</InlineCell> : c.cell(row)}
+                        </td>
                       ))}
                       {(mayEdit || mayDelete) && (
                         <td className="td whitespace-nowrap text-right">

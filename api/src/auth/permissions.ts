@@ -32,6 +32,7 @@ export const PAGES: PageDef[] = [
   { key: 'machine-capacity', label: 'Machine capacity', group: 'Data', actions: ['view', 'edit'] },
   { key: 'sequence', label: 'Operation sequence', group: 'Data', actions: ['view', 'edit'] },
   { key: 'imports', label: 'Excel imports', group: 'Data', actions: CRUD },
+  { key: 'line-balancing', label: 'Line balancing', group: 'Plan', actions: CRUD },
   { key: 'settings', label: 'Factory settings', group: 'Admin', actions: ['view', 'edit'] },
 ];
 
@@ -94,7 +95,7 @@ export const requirePageAccess =
 
 /**
  * For a master resource router (see ../master/resource.ts):
- *   GET → view, POST / → add, PUT → edit, DELETE and POST /:id/restore → delete.
+ *   GET → view, POST / → add, PUT and PATCH → edit, DELETE and POST /:id/restore → delete.
  * GET /options stays open to every signed-in user: other pages fill their drop-downs from it.
  */
 export const requireMasterAccess =

@@ -67,7 +67,7 @@ const body = z
     effLevel3: int(5, 120),
     effLevel4: int(5, 120),
     minSkillLevel: int(1, 4),
-    maxOpsPerOperator: int(1, 20),
+    maxOpsPerOperator: int(1, 6),
     maxMachineTypesPerOperator: int(1, 10),
     maxOperatorsPerOperation: int(1, 10),
     minShareMinutes: int(0, 60),

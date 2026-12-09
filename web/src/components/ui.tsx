@@ -2,6 +2,9 @@
 import type { ReactNode } from 'react';
 import { Sparkles } from 'lucide-react';
 import clsx from 'clsx';
+import { AnimatedValue } from './motion';
+
+export { AnimatedValue, Skeleton, PageSkeleton, useCountUp } from './motion';
 
 const TONES = {
   slate: 'bg-slate-100 text-slate-700',
@@ -22,9 +25,11 @@ export const ActiveBadge = ({ active }: { active: boolean }) =>
 
 export function Kpi({ label, value, sub }: { label: ReactNode; value: ReactNode; sub?: ReactNode }) {
   return (
-    <div className="card p-4">
+    <div className="card card-hover rise-in p-4">
       <div className="text-xs font-medium text-slate-500">{label}</div>
-      <div className="mt-1.5 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">{value}</div>
+      <div className="mt-1.5 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
+        <AnimatedValue value={value} />
+      </div>
       {sub && <div className="mt-1 text-xs text-slate-500">{sub}</div>}
     </div>
   );
@@ -32,7 +37,7 @@ export function Kpi({ label, value, sub }: { label: ReactNode; value: ReactNode;
 
 export function PageHeader({ eyebrow, title, description, actions }: { eyebrow?: string; title: string; description?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-6">
+    <div className="rise-in mb-6">
       {eyebrow && <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-brand-600">{eyebrow}</div>}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -47,8 +52,10 @@ export function PageHeader({ eyebrow, title, description, actions }: { eyebrow?:
 
 export function EmptyState({ title, body, action }: { title: string; body: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
-      <Sparkles className="h-8 w-8 text-brand-400" aria-hidden />
+    <div className="fade-in flex flex-col items-center justify-center px-6 py-12 text-center">
+      <span className="pop grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-brand-50 to-lavender-100 ring-1 ring-brand-100">
+        <Sparkles className="h-7 w-7 animate-pulse text-brand-500" aria-hidden />
+      </span>
       <h3 className="mt-3 text-sm font-semibold text-slate-800">{title}</h3>
       <p className="mt-1 max-w-md text-sm text-slate-500">{body}</p>
       {action && <div className="mt-4">{action}</div>}

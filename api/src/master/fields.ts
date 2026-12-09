@@ -44,6 +44,21 @@ export const intRange = (min: number, max: number) =>
     .min(min, `Must be at least ${min}`)
     .max(max, `Must be at most ${max}`);
 
+/** Optional number in [min, max] with up to `dp` decimals: '' or null means none. */
+export const optNumber = (min: number, max: number, dp = 0) =>
+  z
+    .union([
+      z.literal(''),
+      z.null(),
+      z.undefined(),
+      z.coerce
+        .number({ invalid_type_error: 'Enter a number' })
+        .min(min, `Must be at least ${min}`)
+        .max(max, `Must be at most ${max}`)
+        .refine((v) => Math.abs(v * 10 ** dp - Math.round(v * 10 ** dp)) < 1e-9, dp ? `Up to ${dp} decimals` : 'Whole numbers only'),
+    ])
+    .transform((v) => (v === '' || v == null ? null : v));
+
 /** Message if `id` does not point to a live (not deleted) row, otherwise null. */
 export async function missingRef(delegate: Delegate, id: unknown, message: string): Promise<string | null> {
   if (id == null || id === '') return null;

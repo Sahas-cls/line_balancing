@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import clsx from 'clsx';
@@ -13,11 +13,21 @@ interface ModalProps {
 
 const FOCUSABLE = 'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [href]';
 
+/** How long the closing animation runs before the parent's onClose unmounts the dialog. */
+const CLOSE_MS = 140;
+
 export function Modal({ title, onClose, children, footer, wide }: ModalProps) {
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
-  const close = useRef(onClose);
-  close.current = onClose;
+  const [closing, setClosing] = useState(false);
+  const parentClose = useRef(onClose);
+  parentClose.current = onClose;
+  // Esc, the backdrop and × play the closing animation first; buttons in the dialog close it at once.
+  const animatedClose = useCallback(() => {
+    setClosing(true);
+    setTimeout(() => parentClose.current(), CLOSE_MS);
+  }, []);
+  const close = useRef(animatedClose);
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -51,12 +61,12 @@ export function Modal({ title, onClose, children, footer, wide }: ModalProps) {
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      className={clsx('fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]', closing ? 'overlay-out' : 'overlay-in')}
+      onMouseDown={(e) => e.target === e.currentTarget && animatedClose()}
     >
       <div
         ref={panel}
-        className={clsx('fade-in w-full rounded-xl bg-white shadow-2xl', wide ? 'max-w-2xl' : 'max-w-md')}
+        className={clsx('w-full rounded-xl bg-white shadow-2xl ring-1 ring-slate-900/5', closing ? 'scale-out' : 'scale-in', wide ? 'max-w-2xl' : 'max-w-md')}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -65,8 +75,8 @@ export function Modal({ title, onClose, children, footer, wide }: ModalProps) {
           <h2 id={titleId} className="text-base font-semibold text-slate-900">
             {title}
           </h2>
-          <button className="btn-ghost btn-sm" onClick={onClose} aria-label="Close" tabIndex={-1}>
-            <X className="h-4 w-4" />
+          <button className="btn-ghost btn-sm group" onClick={animatedClose} aria-label="Close" tabIndex={-1}>
+            <X className="h-4 w-4 transition-transform duration-200 group-hover:rotate-90" />
           </button>
         </div>
         <div className="max-h-[70vh] overflow-auto p-5" data-modal-body>

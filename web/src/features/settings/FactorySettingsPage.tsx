@@ -268,7 +268,7 @@ function SettingsForm({ factoryId }: { factoryId: number }) {
               {[1, 2, 3, 4].map((l) => <option key={l} value={l}>Level {l}</option>)}
             </select>
           </Field>
-          <Field label="Max operations per operator" error={errors.maxOpsPerOperator}>{num('maxOpsPerOperator', { min: 1, max: 20 })}</Field>
+          <Field label="Max operations per operator" error={errors.maxOpsPerOperator}>{num('maxOpsPerOperator', { min: 1, max: 6 })}</Field>
           <Field label="Max machine types per operator" error={errors.maxMachineTypesPerOperator}>{num('maxMachineTypesPerOperator', { min: 1, max: 10 })}</Field>
           <Field label="Max operators sharing one operation" error={errors.maxOperatorsPerOperation}>{num('maxOperatorsPerOperation', { min: 1, max: 10 })}</Field>
           <Field label="Smallest useful share" error={errors.minShareMinutes} hint="Shorter pieces of an operator's hour are not planned.">

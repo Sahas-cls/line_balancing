@@ -27,12 +27,17 @@ export const importsRouter = Router();
 interface SkillOptions {
   lineId?: number | null;
   columnMap?: Record<string, Resolution>;
+  /** Bulletin: planned headcount typed on the page; overrides the OB GSD "MO + HLP" cells. */
+  operators?: number | null;
+  helpers?: number | null;
 }
 
 const resolution = z.union([z.number().int().positive(), z.literal('create'), z.literal('ignore')]);
 const optionsBody = z.object({
   lineId: z.coerce.number().int().positive().nullish(),
   columnMap: z.record(resolution).optional(),
+  operators: z.number().int().min(0).max(999).nullish(),
+  helpers: z.number().int().min(0).max(999).nullish(),
 });
 const updateBody = z.object({
   decisions: z
@@ -48,8 +53,10 @@ interface Checked {
   issues: Issue[];
 }
 
-async function checkBulletin(file: Buffer, decisions: Decisions): Promise<Checked> {
-  const plan = await planBulletin(await parseBulletin(file), decisions);
+const typedHeadcount = (o: SkillOptions) => ({ operators: o.operators ?? null, helpers: o.helpers ?? null });
+
+async function checkBulletin(file: Buffer, decisions: Decisions, options: SkillOptions): Promise<Checked> {
+  const plan = await planBulletin(await parseBulletin(file), decisions, typedHeadcount(options));
   return { summary: plan.summary, issues: plan.issues };
 }
 
@@ -93,7 +100,7 @@ async function checkSkill(file: Buffer, options: SkillOptions): Promise<Checked>
 }
 
 const check = (b: { kind: ImportBatch['kind']; fileData: Uint8Array }, decisions: Decisions, options: SkillOptions) =>
-  b.kind === 'OPERATION_BULLETIN' ? checkBulletin(Buffer.from(b.fileData), decisions) : checkSkill(Buffer.from(b.fileData), options);
+  b.kind === 'OPERATION_BULLETIN' ? checkBulletin(Buffer.from(b.fileData), decisions, options) : checkSkill(Buffer.from(b.fileData), options);
 
 const statusOf = (issues: Issue[]) => (undecided(issues) || blocked(issues) ? 'NEEDS_DECISIONS' : 'READY');
 
@@ -243,7 +250,7 @@ importsRouter.post('/:id/commit', requirePermission('imports', 'add'), async (re
   let result: Record<string, unknown>;
   let checked: Checked;
   if (b.kind === 'OPERATION_BULLETIN') {
-    const plan = await planBulletin(await parseBulletin(file), decisions);
+    const plan = await planBulletin(await parseBulletin(file), decisions, typedHeadcount(options));
     checked = { summary: plan.summary, issues: plan.issues };
     if (statusOf(plan.issues) !== 'READY') {
       await saveChecked(b.id, checked, options);

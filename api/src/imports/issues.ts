@@ -11,7 +11,7 @@
 export const DECISIONS = ['value', 'blank', 'skip', 'fix', 'remove', 'keep'] as const;
 export type Decision = (typeof DECISIONS)[number];
 
-export type IssueKind = 'NO_OP_NO' | 'DUP_OP_NO' | 'UNKNOWN_MACHINE' | 'NO_SMV' | 'MISSING_IN_SHEET' | 'PICK_LINE';
+export type IssueKind = 'NO_OP_NO' | 'DUP_OP_NO' | 'UNKNOWN_MACHINE' | 'NO_SMV' | 'MISSING_IN_SHEET' | 'PICK_LINE' | 'NO_HEADCOUNT';
 
 export interface Issue {
   id: string;

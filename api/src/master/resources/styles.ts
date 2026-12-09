@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
 import { listNames, plural } from '../../lib/text.js';
-import { active, keyCode, optText } from '../fields.js';
+import { active, keyCode, optNumber, optText } from '../fields.js';
 import type { ResourceDef } from '../resource.js';
 
 const include = {
@@ -34,6 +34,9 @@ export const styles: ResourceDef<Row> = {
     buyer: optText(80),
     description: optText(255),
     isActive: active,
+    // Planned headcount for the OBD (MO's and HEL's): MAN LVL = SMV ÷ (line SMV ÷ headcount).
+    plannedOperators: optNumber(0, 999),
+    plannedHelpers: optNumber(0, 999),
   }),
   lockedOnEdit: ['code'],
 
@@ -44,6 +47,8 @@ export const styles: ResourceDef<Row> = {
     buyer: r.buyer,
     description: r.description,
     isActive: r.isActive,
+    plannedOperators: r.plannedOperators,
+    plannedHelpers: r.plannedHelpers,
     operationCount: r._count.operations,
     lineCount: r._count.lines,
     updatedAt: r.updatedAt,

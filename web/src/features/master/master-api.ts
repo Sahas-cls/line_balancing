@@ -24,6 +24,8 @@ export const masterApi = {
   counts: () => api.get<{ data: Record<string, number> }>('/master/counts').then((r) => r.data),
   create: <T>(resource: string, body: unknown) => api.post<{ data: T; restored: boolean }>(base(resource), body),
   update: <T>(resource: string, id: number, body: unknown) => api.put<{ data: T }>(`${base(resource)}/${id}`, body),
+  /** Inline edit: only the fields sent (the resource must allow them as inlineFields). */
+  patch: <T>(resource: string, id: number, body: Record<string, unknown>) => api.patch<{ data: T }>(`${base(resource)}/${id}`, body),
   deleteCheck: (resource: string, id: number) =>
     api.get<{ data: DeleteCheck }>(`${base(resource)}/${id}/delete-check`).then((r) => r.data),
   remove: (resource: string, id: number) => api.del<unknown>(`${base(resource)}/${id}`),

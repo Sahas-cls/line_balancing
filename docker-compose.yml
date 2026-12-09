@@ -24,9 +24,18 @@ services:
       # The browser talks to nginx on the same origin; this only matters if the API is called directly.
       CORS_ORIGIN: ${PUBLIC_URL:-http://localhost:8080}
       TZ: ${TZ:-Asia/Colombo}
+      # The optimiser (CP-SAT), inside the compose network.
+      SOLVER_URL: http://solver:4100
     # Makes host.docker.internal resolve to the host on Linux too (Docker Desktop already provides it).
     extra_hosts:
       - "host.docker.internal:host-gateway"
+
+  solver:
+    build:
+      context: .
+      dockerfile: solver/Dockerfile
+    image: lineiq-solver:${IMAGE_TAG:-latest}
+    restart: unless-stopped
 
   web:
     build:

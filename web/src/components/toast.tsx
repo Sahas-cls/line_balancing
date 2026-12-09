@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AlertTriangle, Check, Info } from 'lucide-react';
+import { AlertTriangle, Check, Info, X } from 'lucide-react';
+import clsx from 'clsx';
 
 type Tone = 'success' | 'error' | 'info';
 interface ToastOptions {
@@ -10,27 +11,37 @@ interface ToastOptions {
 interface ToastItem extends ToastOptions {
   id: number;
   message: string;
+  ms: number;
+  leaving?: boolean;
 }
 
 const ToastContext = createContext<((message: string, opts?: ToastOptions) => void) | null>(null);
 
 const ICON = {
-  success: <Check className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden />,
-  error: <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" aria-hidden />,
-  info: <Info className="h-4 w-4 shrink-0 text-brand-300" aria-hidden />,
+  success: <Check className="h-3.5 w-3.5" aria-hidden />,
+  error: <AlertTriangle className="h-3.5 w-3.5" aria-hidden />,
+  info: <Info className="h-3.5 w-3.5" aria-hidden />,
 };
+const ICON_BG = { success: 'bg-emerald-500/20 text-emerald-300', error: 'bg-rose-500/20 text-rose-300', info: 'bg-brand-500/25 text-brand-200' };
+const BAR = { success: 'bg-emerald-400', error: 'bg-rose-400', info: 'bg-brand-300' };
+const LEAVE_MS = 200;
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
   const nextId = useRef(1);
 
-  const dismiss = useCallback((id: number) => setItems((xs) => xs.filter((x) => x.id !== id)), []);
+  // Slide out, then remove.
+  const dismiss = useCallback((id: number) => {
+    setItems((xs) => xs.map((x) => (x.id === id ? { ...x, leaving: true } : x)));
+    setTimeout(() => setItems((xs) => xs.filter((x) => x.id !== id)), LEAVE_MS);
+  }, []);
 
   const toast = useCallback(
     (message: string, opts: ToastOptions = {}) => {
       const id = nextId.current++;
-      setItems((xs) => [...xs.slice(-3), { id, message, ...opts }]);
-      setTimeout(() => dismiss(id), opts.onUndo ? 6500 : opts.tone === 'error' ? 6000 : 3200);
+      const ms = opts.onUndo ? 6500 : opts.tone === 'error' ? 6000 : 3200;
+      setItems((xs) => [...xs.slice(-3), { id, message, ms, ...opts }]);
+      setTimeout(() => dismiss(id), ms);
     },
     [dismiss],
   );
@@ -41,23 +52,42 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={value}>
       {children}
       <div className="pointer-events-none fixed bottom-4 right-4 z-[80] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2" aria-live="polite">
-        {items.map((t) => (
-          <div key={t.id} className="pointer-events-auto fade-in flex items-center gap-3 rounded-lg bg-slate-900 px-4 py-2.5 text-sm text-white shadow-lg" role="status">
-            {ICON[t.tone ?? 'success']}
-            <span className="flex-1">{t.message}</span>
-            {t.onUndo && (
-              <button
-                className="rounded px-2 py-0.5 text-xs font-semibold text-brand-300 hover:bg-white/10"
-                onClick={() => {
-                  dismiss(t.id);
-                  t.onUndo!();
-                }}
-              >
-                Undo
+        {items.map((t) => {
+          const tone = t.tone ?? 'success';
+          return (
+            <div
+              key={t.id}
+              className={clsx(
+                'group pointer-events-auto relative flex items-center gap-3 overflow-hidden rounded-xl bg-slate-900/95 px-4 py-3 text-sm text-white shadow-xl ring-1 ring-white/10 backdrop-blur',
+                t.leaving ? 'toast-out' : 'toast-in',
+              )}
+              role="status"
+            >
+              <span className={clsx('pop grid h-6 w-6 shrink-0 place-items-center rounded-full', ICON_BG[tone])}>{ICON[tone]}</span>
+              <span className="flex-1">{t.message}</span>
+              {t.onUndo && (
+                <button
+                  className="rounded-md px-2 py-0.5 text-xs font-semibold text-brand-300 transition hover:bg-white/10 active:scale-95"
+                  onClick={() => {
+                    dismiss(t.id);
+                    t.onUndo!();
+                  }}
+                >
+                  Undo
+                </button>
+              )}
+              <button className="rounded p-0.5 text-slate-500 opacity-0 transition hover:text-white group-hover:opacity-100" onClick={() => dismiss(t.id)} aria-label="Dismiss">
+                <X className="h-3.5 w-3.5" aria-hidden />
               </button>
-            )}
-          </div>
-        ))}
+              {/* Time left before it closes. */}
+              <span
+                className={clsx('absolute bottom-0 left-0 h-0.5 origin-left', BAR[tone])}
+                style={{ width: '100%', animation: `toast-timer ${t.ms}ms linear forwards` }}
+                aria-hidden
+              />
+            </div>
+          );
+        })}
       </div>
     </ToastContext.Provider>
   );

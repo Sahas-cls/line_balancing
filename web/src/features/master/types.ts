@@ -41,7 +41,21 @@ export interface ColumnDef<T> {
   className?: string;
   /** Server-side ?sort= key. Omit for columns that cannot be sorted. */
   sortKey?: string;
+  /** Editable in the list by users with edit access (the API resource must list the field in inlineFields). */
+  inline?: InlineEdit<T>;
 }
+
+/** One field edited in place: click the cell, change it, Enter or click away saves, Escape cancels. */
+export type InlineEdit<T> = {
+  field: string;
+  /** Name in messages: "REQ EMP of op 9 changed to 2.5". */
+  label: string;
+  /** Current value as the input shows it ('' for none). */
+  value: (row: T) => string;
+} & (
+  | { type: 'select'; options: { value: string; label: string }[]; emptyLabel?: string }
+  | { type: 'number'; min?: number; max?: number; step?: number; decimals?: number }
+);
 
 /** A list filter backed by another master's options, kept in the URL as ?<param>=<id>. */
 export interface FilterDef {

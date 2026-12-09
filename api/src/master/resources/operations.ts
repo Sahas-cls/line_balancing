@@ -1,9 +1,25 @@
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
-import { collect, keyCode, missingRef, optRefId, optText, refId, text } from '../fields.js';
+import { collect, keyCode, missingRef, optNumber, optRefId, optText, refId, text } from '../fields.js';
 import type { ResourceDef } from '../resource.js';
 import { unconfirmSequence } from '../../sequence/index.js';
+import { figures, headcountOf, pitchTime, round } from '../../lib/obd.js';
+
+/** Each style's pitch time (line SMV ÷ planned headcount) and the figures it comes from. */
+export async function obdContext(styleIds: number[]) {
+  const [styles, sums] = await Promise.all([
+    prisma.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, plannedOperators: true, plannedHelpers: true } }),
+    prisma.operation.groupBy({ by: ['styleId'], where: { styleId: { in: styleIds }, deletedAt: null, inLineSmv: true }, _sum: { smv: true } }),
+  ]);
+  return new Map(
+    styles.map((s) => {
+      const lineSmv = round(Number(sums.find((x) => x.styleId === s.id)?._sum.smv ?? 0), 4);
+      const heads = headcountOf(s.plannedOperators, s.plannedHelpers);
+      return [s.id, { operators: s.plannedOperators, helpers: s.plannedHelpers, heads, lineSmv, pitch: pitchTime(lineSmv, heads) }];
+    }),
+  );
+}
 
 /**
  * Lines whose current style is this one, and how many of them lack a machine type the style's sewing / finishing
@@ -93,8 +109,13 @@ export const operations: ResourceDef<Row> = {
       .nullish()
       .transform((v) => v || null),
     workAid: optText(120),
+    // OBD: whether it counts in the line SMV / MAN LVL, and the IE's REQ EMP and REQ MC's.
+    inLineSmv: z.boolean().default(false),
+    reqEmployees: optNumber(0, 99, 2),
+    reqMachines: optNumber(0, 99),
   }),
   lockedOnEdit: ['styleId', 'opNo'],
+  inlineFields: ['requiredGrade', 'reqEmployees', 'reqMachines'],
 
   validate: (d) =>
     collect({
@@ -130,8 +151,19 @@ export const operations: ResourceDef<Row> = {
     unplaced: r.unplaced,
     requiredGrade: r.requiredGrade,
     workAid: r.workAid,
+    inLineSmv: r.inLineSmv,
+    reqEmployees: r.reqEmployees == null ? null : Number(r.reqEmployees),
+    reqMachines: r.reqMachines,
     updatedAt: r.updatedAt,
   }),
+  // 100% TGT, MAN LVL and BLS LVL, worked out from the style's line SMV and planned headcount.
+  async decorate(rows) {
+    const ctx = await obdContext([...new Set(rows.map((r) => r.styleId))]);
+    return rows.map((r) => {
+      const dto = operations.toDto(r) as { smv: number; inLineSmv: boolean; reqEmployees: number | null };
+      return { ...dto, ...figures(dto, ctx.get(r.styleId)?.pitch ?? null) };
+    });
+  },
   describe: (r) => `op ${r.opNo} · ${r.name}`,
   optionLabel: (r) => `${r.opNo} · ${r.name}`,
 
@@ -157,6 +189,18 @@ export const operations: ResourceDef<Row> = {
       where: { AND: [where as Prisma.OperationWhereInput, { category: 'SEWING', requiredGrade: null }] },
     });
     const lines = first ? await lineShortages(first.styleId) : { runningLines: 0, shortLines: 0, shortTypes: 0, firstLineId: 0, firstShortLineId: 0 };
+    // OBD totals (the sheet's TOTAL row). Missing headcount is reported as 0 operators and 0 helpers.
+    const o = first ? (await obdContext([first.styleId])).get(first.styleId) : undefined;
+    const req = await prisma.operation.aggregate({ where: where as Prisma.OperationWhereInput, _sum: { reqEmployees: true, reqMachines: true } });
+    const obd = {
+      plannedOperators: o?.operators ?? 0,
+      plannedHelpers: o?.helpers ?? 0,
+      hasHeadcount: o?.heads ? 1 : 0,
+      lineSmv: o?.lineSmv ?? 0,
+      pitch: o?.pitch ?? 0,
+      reqEmployees: Number(req._sum.reqEmployees ?? 0),
+      reqMachines: req._sum.reqMachines ?? 0,
+    };
     const noMachine = await prisma.operation.count({
       where: { AND: [where as Prisma.OperationWhereInput, { machineTypeId: null, category: { in: ['SEWING', 'FINISHING'] } }] },
     });
@@ -170,6 +214,7 @@ export const operations: ResourceDef<Row> = {
       sequenceConfirmed,
       noGrade,
       ...lines,
+      ...obd,
     };
   },
 };

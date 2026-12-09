@@ -170,3 +170,8 @@ vite.config.ts.timestamp-*
 
 # Local database backups (contain real operator data)
 db-backups/
+
+# Optimiser (Python) virtual environment and caches
+solver/.venv/
+__pycache__/
+.pytest_cache/

@@ -36,6 +36,25 @@ export interface OperationRow {
   smv: number;
   requiredGrade: string | null;
   workAid: string | null;
+  /** OBD. inLineSmv: counts in the line SMV and MAN LVL. REQ EMP / REQ MC's are stored, the rest worked out by the API. */
+  inLineSmv: boolean;
+  reqEmployees: number | null;
+  reqMachines: number | null;
+  target100?: number | null;
+  manLevel?: number | null;
+  balanceLevel?: number | null;
+}
+
+/** BLS LVL = REQ EMP ÷ MAN LVL: below 90% the operation is short of people, above 110% over-staffed. */
+function BalanceLevel({ value }: { value: number | null | undefined }) {
+  if (value == null) return <span className="text-slate-400">—</span>;
+  const cls = value < 0.9 ? 'text-rose-600' : value > 1.1 ? 'text-amber-600' : 'text-emerald-700';
+  const title = value < 0.9 ? 'Short of people' : value > 1.1 ? 'Over-staffed' : 'Balanced';
+  return (
+    <span className={`font-medium ${cls}`} title={title}>
+      {fmt(value * 100, 0)}%
+    </span>
+  );
 }
 
 type CheckState = 'ok' | 'bad' | 'warn' | 'none';
@@ -118,7 +137,7 @@ function OperationsBanner({ summary, filters }: BannerProps) {
   return (
     <>
       {summary && count + otherCount > 0 && filters.styleId && <Readiness summary={summary} styleId={filters.styleId} />}
-      <div className="mb-5 grid gap-4 sm:grid-cols-3">
+      <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
           label="Balancing SMV"
           value={fmt(total, 4)}
@@ -138,6 +157,23 @@ function OperationsBanner({ summary, filters }: BannerProps) {
           }
         />
         <Kpi label="100% output per operator-hour" value={total ? fmt(60 / total, 2) : '—'} sub="60 ÷ total SMV; multiply by operators on the line" />
+        <Kpi
+          label="Pitch time (OBD)"
+          value={summary?.hasHeadcount ? fmt(summary.pitch ?? 0, 4) : '—'}
+          sub={
+            summary?.hasHeadcount ? (
+              <>
+                line SMV {fmt(summary.lineSmv ?? 0, 4)} ÷ ({summary.plannedOperators} MO + {summary.plannedHelpers} HEL) · REQ EMP {fmt(summary.reqEmployees ?? 0, 1)} · REQ MC's{' '}
+                {fmt(summary.reqMachines ?? 0)}
+              </>
+            ) : (
+              <span className="text-amber-700">
+                No planned headcount: set MO's and HEL's on the{' '}
+                <Link className="underline" to={masterPath('styles')}>style</Link> to see MAN LVL
+              </span>
+            )
+          }
+        />
       </div>
     </>
   );
@@ -200,10 +236,46 @@ export const operationsConfig: MasterConfig<OperationRow> = {
           <Badge tone="red">Missing</Badge>
         ),
     },
-    { header: 'Grade', cell: (r) => r.requiredGrade ?? '—' },
+    {
+      header: 'Grade',
+      cell: (r) => r.requiredGrade ?? '—',
+      inline: {
+        field: 'requiredGrade',
+        label: 'Grade',
+        type: 'select',
+        options: OP_GRADES.map((g) => ({ value: g, label: g })),
+        emptyLabel: 'Any',
+        value: (r) => r.requiredGrade ?? '',
+      },
+    },
     { header: 'SMV', sortKey: 'smv', className: 'text-right tabular-nums', cell: (r) => fmt(r.smv, 4) },
-    { header: '100%/h', className: 'text-right tabular-nums', cell: (r) => fmt(60 / r.smv, 1) },
-    { header: 'Work aid', cell: (r) => r.workAid || '—' },
+    // The OBD sheet's columns, in its order: WORK AIDS, 100% TGT, MAN LVL, REQ EMP, REQ MC's, BLS LVL.
+    { header: 'Work aids', cell: (r) => (r.workAid ? <span className="whitespace-nowrap">{r.workAid}</span> : <span className="text-slate-400">—</span>) },
+    { header: '100% TGT', className: 'text-right tabular-nums', cell: (r) => fmt(r.target100 ?? 60 / r.smv, 1) },
+    {
+      header: 'MAN LVL',
+      className: 'text-right tabular-nums',
+      cell: (r) =>
+        r.manLevel != null ? (
+          fmt(r.manLevel, 2)
+        ) : (
+          <span className="text-slate-400" title={r.inLineSmv ? 'Set the planned headcount on the style' : 'Not in the line SMV (helper / QC / finishing table)'}>—</span>
+        ),
+    },
+    {
+      header: 'REQ EMP',
+      className: 'text-right tabular-nums',
+      // Shown as stored (0.75 stays 0.75), up to 2 decimals.
+      cell: (r) => (r.reqEmployees == null ? '—' : String(r.reqEmployees)),
+      inline: { field: 'reqEmployees', label: 'REQ EMP', type: 'number', min: 0, max: 99, step: 0.1, decimals: 2, value: (r) => (r.reqEmployees == null ? '' : String(r.reqEmployees)) },
+    },
+    {
+      header: "REQ MC's",
+      className: 'text-right tabular-nums',
+      cell: (r) => r.reqMachines ?? '—',
+      inline: { field: 'reqMachines', label: "REQ MC's", type: 'number', min: 0, max: 99, step: 1, value: (r) => (r.reqMachines == null ? '' : String(r.reqMachines)) },
+    },
+    { header: 'BLS LVL', className: 'text-right tabular-nums', cell: (r) => <BalanceLevel value={r.balanceLevel} /> },
   ],
 
   fields: [
@@ -229,9 +301,30 @@ export const operationsConfig: MasterConfig<OperationRow> = {
     { name: 'smv', label: 'SMV (minutes)', type: 'number', required: true, min: 0.0001, max: 60, step: 0.0001 },
     { name: 'requiredGrade', label: 'Required grade', type: 'select', emptyLabel: '— Any —', options: OP_GRADES.map((g) => ({ value: g, label: g })) },
     { name: 'workAid', label: 'Work aid', type: 'text', maxLength: 120, placeholder: 'Folder, guide, attachment', wide: true },
+    { name: 'reqEmployees', label: 'REQ EMP (people)', type: 'number', min: 0, max: 99, step: 0.1, placeholder: '1.5', hint: 'Suggested from MAN LVL at import' },
+    { name: 'reqMachines', label: "REQ MC's (machines)", type: 'number', min: 0, max: 99, step: 1, placeholder: '2' },
+    {
+      name: 'inLineSmv',
+      label: 'Counts in the line SMV and MAN LVL (sewing, or a helper working between sewing operations)',
+      type: 'checkbox',
+      wide: true,
+    },
   ],
   // styleId is not a form field: it comes from the Style filter and cannot change after creation.
-  blank: (f) => ({ styleId: f.styleId ?? '', opNo: '', name: '', section: '', category: 'SEWING', machineTypeId: '', smv: '', requiredGrade: 'B', workAid: '' }),
+  blank: (f) => ({
+    styleId: f.styleId ?? '',
+    opNo: '',
+    name: '',
+    section: '',
+    category: 'SEWING',
+    machineTypeId: '',
+    smv: '',
+    requiredGrade: 'B',
+    workAid: '',
+    reqEmployees: '',
+    reqMachines: '',
+    inLineSmv: true,
+  }),
   toForm: (r) => ({
     styleId: String(r.styleId),
     opNo: r.opNo,
@@ -242,6 +335,9 @@ export const operationsConfig: MasterConfig<OperationRow> = {
     smv: String(r.smv),
     requiredGrade: r.requiredGrade ?? '',
     workAid: r.workAid ?? '',
+    reqEmployees: r.reqEmployees == null ? '' : String(r.reqEmployees),
+    reqMachines: r.reqMachines == null ? '' : String(r.reqMachines),
+    inLineSmv: r.inLineSmv,
   }),
   afterSave: (isNew) => (isNew ? 'It is added at the end of the sequence: place it with Arrange sequence.' : undefined),
 };
