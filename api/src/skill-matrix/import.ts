@@ -318,7 +318,7 @@ export async function applyImport(plan: ImportPlan, line: { id: number }) {
       if (!code) continue;
       const found = await prisma.machineType.findUnique({ where: { code } });
       const m = found
-        ? await prisma.machineType.update({ where: { id: found.id }, data: { deletedAt: null, isActive: true, isManual: false } })
+        ? await prisma.machineType.update({ where: { id: found.id }, data: { deletedAt: null, isActive: true, isManual: false, showInSkillMatrix: true } })
         : await prisma.machineType.create({ data: { code, name: c.label.slice(0, 120) } });
       columnIds.set(c.key, m.id);
     } else {
@@ -338,7 +338,7 @@ export async function applyImport(plan: ImportPlan, line: { id: number }) {
       const s = await prisma.skillOperation.upsert({
         where: { gradeId_name: { gradeId: gid, name } },
         create: { gradeId: gid, name, sortOrder: order },
-        update: { deletedAt: null, isActive: true },
+        update: { deletedAt: null, isActive: true, showInSkillMatrix: true },
       });
       columnIds.set(c.key, s.id);
     }

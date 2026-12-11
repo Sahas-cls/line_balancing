@@ -3,8 +3,9 @@
  *
  *   GET  /factories   active factories for the registration form (public)
  *   POST /register    { username, email, password, factoryId? }  creates the user and signs in
- *   POST /login       { email, password }
+ *   POST /login       { email, password, client? }
  *                     An account made before email sign-in, with no email yet, may give its username instead.
+ *                     client 'mobile': the token is also returned in the body, for `Authorization: Bearer <token>`.
  *   POST /logout      ends every session of the current user
  *   GET  /me          the signed-in user, or 401
  *
@@ -16,7 +17,7 @@ import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { HttpError, validationError } from '../lib/errors.js';
-import { clearSessionCookie, createToken, readSessionCookie, setSessionCookie, verifyToken } from './session.js';
+import { clearSessionCookie, createToken, readSessionToken, setSessionCookie, verifyToken } from './session.js';
 import { toPermissionMap, type PermissionMap } from './permissions.js';
 
 const BCRYPT_ROUNDS = 12;
@@ -78,6 +79,7 @@ const registerBody = z.object({
 const loginBody = z.object({
   email: z.string({ required_error: 'Enter your email' }).trim().toLowerCase().min(1, 'Enter your email').max(254),
   password: z.string({ required_error: 'Enter your password' }).min(1, 'Enter your password'),
+  client: z.enum(['web', 'mobile']).default('web'),
 });
 
 /* ---------- brute-force guard: per IP + username, in memory ---------- */
@@ -104,7 +106,7 @@ const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', BCRYPT_ROUNDS);
 
 /* ---------- middleware ---------- */
 export const requireAuth: RequestHandler = async (req, _res, next) => {
-  const claims = verifyToken(readSessionCookie(req) ?? '');
+  const claims = verifyToken(readSessionToken(req) ?? '');
   if (!claims) throw new HttpError(401, 'Please sign in to continue', 'UNAUTHENTICATED');
   const user = await prisma.user.findFirst({
     where: { id: claims.uid, deletedAt: null, isActive: true },
@@ -185,12 +187,17 @@ authRouter.post('/login', async (req, res) => {
 
   const now = new Date();
   const user = await prisma.user.update({ where: { id: found.id }, data: { lastLoginAt: now }, select: userSelect });
-  setSessionCookie(req, res, createToken(user.id, now.getTime()));
+  const token = createToken(user.id, now.getTime());
+  if (body.client === 'mobile') {
+    res.json({ user: toAuthUser(user), token });
+    return;
+  }
+  setSessionCookie(req, res, token);
   res.json({ user: toAuthUser(user) });
 });
 
 authRouter.post('/logout', async (req, res) => {
-  const claims = verifyToken(readSessionCookie(req) ?? '');
+  const claims = verifyToken(readSessionToken(req) ?? '');
   if (claims) {
     await prisma.user.updateMany({ where: { id: claims.uid }, data: { lastSignoutAt: new Date() } });
   }

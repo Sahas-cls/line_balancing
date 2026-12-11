@@ -12,13 +12,14 @@
 import ExcelJS from 'exceljs';
 import type { LineCtx, PlanDto } from './context.js';
 import type { PlanEvaluation } from './evaluate.js';
+import { LAYOUT_LOGO_JPEG } from './layout-logo.js';
+import { Grid, LaneDrawing, addSheetShapes } from './layout-drawing.js';
 
 const FONT = 'Calibri';
 const thin: Partial<ExcelJS.Border> = { style: 'thin', color: { argb: 'FF94A3B8' } };
 const box: Partial<ExcelJS.Borders> = { top: thin, left: thin, bottom: thin, right: thin };
 const HEAD_FILL: ExcelJS.Fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
 const BRAND_FILL: ExcelJS.Fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
-const LANE_FILL: ExcelJS.Fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
 const RED_FILL: ExcelJS.Fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
 
 interface Opts {
@@ -26,15 +27,19 @@ interface Opts {
   preparedBy: string;
 }
 
-export async function buildWorkbook(ctx: LineCtx, plan: PlanDto, ev: PlanEvaluation, opts: Opts) {
+/** The workbook as .xlsx bytes, with the Layout sheet's centre-lane shapes. */
+export async function buildWorkbook(ctx: LineCtx, plan: PlanDto, ev: PlanEvaluation, opts: Opts): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'LineIQ';
   wb.created = new Date();
+  // Excel recalculates every formula on open, so the IE's edits and our cached results never disagree.
+  wb.calcProperties = { fullCalcOnLoad: true };
   const people = splitPeople(ctx, ev);
-  obdSheet(wb, ctx, plan, ev, people);
-  summarySheet(wb, ctx, plan, ev, people, opts);
-  layoutSheet(wb, ctx, plan, ev, people);
-  return wb;
+  const obd = obdSheet(wb, ctx, plan, ev, people);
+  summarySheet(wb, ctx, plan, ev, people, opts, obd);
+  const lane = layoutSheet(wb, ctx, plan, ev, obd, people);
+  const xlsx = Buffer.from(await wb.xlsx.writeBuffer());
+  return addSheetShapes(xlsx, 'Layout', lane);
 }
 
 /** Machine operators and helpers in the plan: a station counts as a helper when all its work is at manual tables. */
@@ -53,31 +58,20 @@ function title(ws: ExcelJS.Worksheet, range: string, text: string, size = 14, fi
   if (fill) c.fill = fill;
 }
 
-function label(ws: ExcelJS.Worksheet, range: string, text: string) {
-  ws.mergeCells(range);
-  const c = ws.getCell(range.split(':')[0]!);
-  c.value = text;
-  c.font = { name: FONT, bold: true, size: 10 };
-  c.fill = HEAD_FILL;
-  c.border = box;
-  c.alignment = { vertical: 'middle' };
-}
-
-function value(ws: ExcelJS.Worksheet, range: string, v: ExcelJS.CellValue, numFmt?: string) {
-  ws.mergeCells(range);
-  const c = ws.getCell(range.split(':')[0]!);
-  c.value = v;
-  c.font = { name: FONT, size: 10 };
-  c.border = box;
-  c.alignment = { horizontal: 'left', vertical: 'middle' };
-  if (numFmt) c.numFmt = numFmt;
-}
-
 const f = (formula: string, result: number | string | null | undefined) => ({ formula, result: result ?? undefined }) as ExcelJS.CellFormulaValue;
 
 /* ───────────── OBD ───────────── */
 
-function obdSheet(wb: ExcelJS.Workbook, ctx: LineCtx, plan: PlanDto, ev: PlanEvaluation, people: { operators: number; helpers: number }) {
+/** Where things are on the OBD sheet, for the Summary and Layout formulas, and each operation's BLS LVL. */
+interface ObdRefs {
+  first: number;
+  last: number;
+  total: number;
+  takt: number;
+  bls: Map<string, number | null>;
+}
+
+function obdSheet(wb: ExcelJS.Workbook, ctx: LineCtx, plan: PlanDto, ev: PlanEvaluation, people: { operators: number; helpers: number }): ObdRefs {
   const ws = wb.addWorksheet('OBD', { views: [{ showGridLines: false }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
   ws.columns = [{ width: 2 }, { width: 6 }, { width: 46 }, { width: 8 }, { width: 30 }, { width: 9 }, { width: 16 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }];
   title(ws, 'B1:L1', ctx.line.factory);
@@ -120,7 +114,9 @@ function obdSheet(wb: ExcelJS.Workbook, ctx: LineCtx, plan: PlanDto, ev: PlanEva
       alloc.set(i.no, a);
     }
   }
-  const first = H + 1;
+  // Row 9 stays empty and operations start on row 10, as in the workbook.
+  const first = H + 2;
+  const blsByOp = new Map<string, number | null>();
   const last = first + ctx.operations.length - 1;
   const total = last + 2;
   const takt = total + 6;
@@ -151,6 +147,7 @@ function obdSheet(wb: ExcelJS.Workbook, ctx: LineCtx, plan: PlanDto, ev: PlanEva
       if (c === 4) cell.numFmt = '0.0000';
       if (c === 1) cell.alignment = { wrapText: true, vertical: 'middle' };
     });
+    blsByOp.set(o.no, manLvl ? a.people / manLvl : null);
     const bls = manLvl ? a.people / manLvl : 1;
     if (bls < 0.9 || bls > 1.1) ws.getCell(r, 12).fill = RED_FILL;
   });
@@ -180,11 +177,20 @@ function obdSheet(wb: ExcelJS.Workbook, ctx: LineCtx, plan: PlanDto, ev: PlanEva
   ws.getCell(takt, 9).value = f(`+F${total}/(J5+J6)`, ev.metrics.N ? ev.metrics.smv / ev.metrics.N : null);
   ws.getCell(takt, 9).numFmt = '0.0000';
   ws.getCell(takt, 9).font = { name: FONT, bold: true };
+  return { first, last, total, takt, bls: blsByOp };
 }
 
 /* ───────────── Summary ───────────── */
 
-function summarySheet(wb: ExcelJS.Workbook, ctx: LineCtx, plan: PlanDto, ev: PlanEvaluation, people: { operators: number; helpers: number }, opts: Opts) {
+function summarySheet(
+  wb: ExcelJS.Workbook,
+  ctx: LineCtx,
+  plan: PlanDto,
+  ev: PlanEvaluation,
+  people: { operators: number; helpers: number },
+  opts: Opts,
+  obd: ObdRefs,
+) {
   const ws = wb.addWorksheet('Summary', { views: [{ showGridLines: false }], pageSetup: { orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
   ws.columns = [{ width: 2 }, { width: 36 }, { width: 16 }, { width: 8 }, { width: 14 }, { width: 10 }, { width: 12 }];
   title(ws, 'B2:G2', ctx.line.factory);
@@ -213,7 +219,7 @@ function summarySheet(wb: ExcelJS.Workbook, ctx: LineCtx, plan: PlanDto, ev: Pla
     [28, `PLAN TARGET PER DAY ( ${hours} HOURS )`, f('C24*C26', null)],
     [30, 'BALANCED OUTPUT PER HOUR (THIS PLAN)', ev.metrics.output],
     [31, 'LINE BALANCING EFFICIENCY (LBE)', ev.metrics.lbe],
-    [32, 'OPTIMUM LINE BALANCING LEVEL', f(`MIN(OBD!L9:L${8 + ctx.operations.length})`, null)],
+    [32, 'OPTIMUM LINE BALANCING LEVEL', f(`MIN(OBD!L${obd.first}:L${obd.last})`, null)],
     [33, 'BOTTLENECK STATION', ev.metrics.bottleneck ? `#${ev.metrics.bottleneck} · ${round(ev.metrics.maxCycle, 4)} min/pc` : '—'],
   ];
   for (const [r, l, v, unit] of rows) {
@@ -257,75 +263,193 @@ function summarySheet(wb: ExcelJS.Workbook, ctx: LineCtx, plan: PlanDto, ev: Pla
 }
 
 /* ───────────── Layout ───────────── */
+//
+// A copy of the workbook's Layout sheet. Station boxes are 6 rows each with one blank row between pairs, the
+// highest numbers at the top so work flows up the sheet. Every box value is a live VLOOKUP into the OBD by the op
+// number in column C, as in the workbook: the IE can change an op number in Excel and the box follows.
+//   B  machine (rows 1–2), operator (row 3), a second machine type if a later op needs one (rows 4–6)
+//   C  op no, one per row      D:E  operation      F  SMV of the operation (in full, as the workbook shows it)
+//   G  ΣSMV (row 1), pcs/h at 100% (rows 2–3), BLS LVL of the first operation from the OBD (rows 5–6)
+// The right box mirrors it: Q machine/operator, R op no, S:T operation, U SMV, V totals, W station no.
 
-// Left box: A station no, B machine/operator, C op no, D:E operation, F SMV, G ΣSMV · pcs/h · BLS.
-// Right box mirrors it: Q machine/operator, R op no, S:T operation, U SMV, V ΣSMV · pcs/h · BLS, W station no.
+const TNR = 'Times New Roman';
 const LEFT = { no: 1, who: 2, op: 3, name: [4, 5], smv: 6, sum: 7 };
 const RIGHT = { no: 23, who: 17, op: 18, name: [19, 20], smv: 21, sum: 22 };
 const BLOCK = 6;
 const GAP = 1;
+const FIRST_BLOCK = 10;
+const medium: Partial<ExcelJS.Border> = { style: 'medium', color: { argb: 'FF000000' } };
+const hair: Partial<ExcelJS.Border> = { style: 'thin', color: { argb: 'FF000000' } };
+const BLUE = { argb: 'FF0070C0' };
+/** The workbook's column widths, A–W. */
+const LAYOUT_WIDTHS = [5.44, 27.66, 4.89, 24, 24, 8.44, 9.55, 0.89, 5.66, 5.66, 5.66, 5.66, 5.66, 5.66, 2.44, 0.89, 28.11, 5, 24, 24, 8.78, 9.66, 4.66];
 
-function layoutSheet(wb: ExcelJS.Workbook, ctx: LineCtx, plan: PlanDto, ev: PlanEvaluation, people: { operators: number; helpers: number }) {
-  const ws = wb.addWorksheet('Layout', {
-    views: [{ showGridLines: false }],
-    pageSetup: { orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 } },
-  });
-  const widths: Record<number, number> = { 1: 5, 2: 18, 3: 5, 4: 18, 5: 14, 6: 8, 7: 9, 17: 18, 18: 5, 19: 18, 20: 14, 21: 8, 22: 9, 23: 5 };
-  for (let c = 1; c <= 23; c++) ws.getColumn(c).width = widths[c] ?? 2.6;
+const opKey = (no: string) => (isNaN(Number(no)) ? no : Number(no));
 
-  title(ws, 'B1:V1', ctx.line.factory);
-  title(ws, 'B2:V2', 'WORK-STATION LAYOUT', 12, BRAND_FILL);
-  ws.mergeCells('B3:V3');
-  ws.getCell('B3').value = `${plan.name} · ${plan.status} · ${plan.basis === 'standard' ? '100% standard' : 'skill-based'} · output ${round(ev.metrics.output, 1)} pcs/h`;
-  ws.getCell('B3').alignment = { horizontal: 'center' };
-  ws.getCell('B3').font = { name: FONT, size: 9, italic: true, color: { argb: 'FF475569' } };
+/** A medium box around rows a..b, columns c1..c2, thin lines inside. */
+function frame(ws: ExcelJS.Worksheet, a: number, b: number, c1: number, c2: number) {
+  for (let r = a; r <= b; r++)
+    for (let c = c1; c <= c2; c++)
+      ws.getCell(r, c).border = { top: r === a ? medium : hair, bottom: r === b ? medium : hair, left: c === c1 ? medium : hair, right: c === c2 ? medium : hair };
+}
 
-  const hours = ctx.settings.hoursPerDay;
-  const eff = ctx.settings.planEfficiency / 100;
-  label(ws, 'B4:D4', 'STYLE');
-  value(ws, 'E4:G4', ctx.style.code);
-  label(ws, 'B5:D5', 'ITEM');
-  value(ws, 'E5:G5', ctx.style.product);
-  label(ws, 'B6:D6', 'LINE');
-  value(ws, 'E6:G6', ctx.line.name);
-  label(ws, 'B7:D7', 'MACHINE OPERATORS');
-  value(ws, 'E7:G7', people.operators);
-  label(ws, 'B8:D8', 'HELPERS');
-  value(ws, 'E8:G8', people.helpers);
-  label(ws, 'Q4:S4', 'TTL SMV');
-  value(ws, 'T4:V4', ev.metrics.smv, '0.0000');
-  label(ws, 'Q5:S5', 'PLANNED EFF%');
-  value(ws, 'T5:V5', eff, '0%');
-  label(ws, 'Q6:S6', 'PLANNED HOURS');
-  value(ws, 'T6:V6', hours);
-  label(ws, 'Q7:S7', 'PLANNED TARGET PER DAY');
-  value(ws, 'T7:V7', f('(((E7+E8)*T6*60)/T4)*T5', ev.metrics.smv ? ((ev.metrics.N * hours * 60) / ev.metrics.smv) * eff : 0), '0');
-  label(ws, 'Q8:S8', 'TAKT TIME');
-  value(ws, 'T8:V8', f('T4/(E7+E8)', ev.metrics.N ? ev.metrics.smv / ev.metrics.N : 0), '0.0000');
-
-  // Pairs from the top: the highest numbers first, so garments flow up the sheet from station 1 at the bottom.
+/** Builds the Layout sheet; returns the centre-lane shapes (DrawingML) to add once the workbook is written. */
+function layoutSheet(
+  wb: ExcelJS.Workbook,
+  ctx: LineCtx,
+  plan: PlanDto,
+  ev: PlanEvaluation,
+  obd: ObdRefs,
+  people: { operators: number; helpers: number },
+): string {
   const byPos = new Map(ev.stations.map((s) => [s.pos, s]));
   const maxPos = Math.max(0, ...ev.stations.map((s) => s.pos));
   const pairs = Math.ceil(maxPos / 2);
-  const start = 11;
-  ws.mergeCells(start - 1, 8, start - 1, 16);
-  ws.getCell(start - 1, 8).value = '▲ END LINE CHECK TABLE';
-  ws.getCell(start - 1, 8).alignment = { horizontal: 'center' };
-  ws.getCell(start - 1, 8).font = { name: FONT, bold: true, size: 9, color: { argb: 'FF475569' } };
-  const pitch = ev.metrics.N ? ev.metrics.smv / ev.metrics.N : 0;
-  for (let k = 0; k < pairs; k++) {
-    const top = start + k * (BLOCK + GAP);
-    const pairNo = pairs - k;
-    stationBox(ws, ctx, top, LEFT, byPos.get(pairNo * 2 - 1), pairNo * 2 - 1, pitch, ev.metrics.bottleneck);
-    stationBox(ws, ctx, top, RIGHT, byPos.get(pairNo * 2), pairNo * 2, pitch, ev.metrics.bottleneck);
-    // The table / conveyor between the two rows of machines.
-    ws.mergeCells(top, 9, top + BLOCK - 1, 15);
-    const lane = ws.getCell(top, 9);
-    lane.value = k === pairs - 1 ? '▲\nBUNDLE FEED' : '▲';
-    lane.fill = LANE_FILL;
-    lane.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-    lane.font = { name: FONT, size: 9, color: { argb: 'FF94A3B8' } };
+  const lastRow = FIRST_BLOCK + pairs * (BLOCK + GAP) + 1;
+
+  const ws = wb.addWorksheet('Layout', {
+    views: [{ style: 'pageBreakPreview', zoomScale: 70, zoomScaleNormal: 85, showGridLines: false }],
+    pageSetup: {
+      paperSize: 9, // A4
+      orientation: 'portrait',
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
+      horizontalCentered: true,
+      margins: { left: 0.2, right: 0.2, top: 0.3, bottom: 0.3, header: 0, footer: 0 },
+      printArea: `A1:W${lastRow}`,
+    },
+  });
+  LAYOUT_WIDTHS.forEach((w, k) => (ws.getColumn(k + 1).width = w));
+  // The workbook's op-number columns fit two digits; widen them for longer op numbers (102, A16) at 16 pt.
+  const opChars = Math.max(2, ...ctx.operations.map((o) => o.no.length));
+  for (const c of [LEFT.op, RIGHT.op]) ws.getColumn(c).width = Math.max(LAYOUT_WIDTHS[c - 1]!, 1.5 + 2.2 * opChars);
+  for (let r = 1; r <= lastRow; r++) ws.getRow(r).height = r <= 2 ? 25.05 : 20.25;
+
+  // Title.
+  for (const [r, text] of [
+    [1, ctx.line.factory],
+    [2, 'WORK-STATION LAYOUT'],
+  ] as const) {
+    ws.mergeCells(r, 2, r, 22);
+    const c = ws.getCell(r, 2);
+    c.value = text;
+    c.font = { name: FONT, size: 18, bold: true, underline: true };
+    c.alignment = { horizontal: 'center', vertical: 'middle' };
   }
+  ws.mergeCells('B3:V3');
+  ws.getCell('B3').value = `${plan.name} · ${plan.status} · ${plan.basis === 'standard' ? '100% standard' : 'skill-based'}`;
+  ws.getCell('B3').font = { name: FONT, size: 9, italic: true, color: { argb: 'FF7F7F7F' } };
+  ws.getCell('B3').alignment = { horizontal: 'center', vertical: 'top' };
+
+  // Header block, linked to the OBD as in the workbook.
+  const hours = ctx.settings.hoursPerDay;
+  const eff = ctx.settings.planEfficiency / 100;
+  const N = obdPeople(ev);
+  const target = ev.metrics.smv ? ((N * hours * 60) / ev.metrics.smv) * eff : 0;
+  const head: [number, string, ExcelJS.CellValue, string, ExcelJS.CellValue, string?, boolean?][] = [
+    [4, 'STYLE', f('OBD!C4', ctx.style.code), 'TTL SMV', f(`OBD!F${obd.total}`, ev.metrics.smv), '0.00'],
+    [5, 'ITEM', f('OBD!C5', ctx.style.product), 'PLANNED EFF%', eff, '0%', true],
+    [6, 'LINE ', f('OBD!C6', ctx.line.name), 'PLANNED HOURS', hours, '0', true],
+    [7, 'MACHINE OPERATORS', f('OBD!J5', people.operators), 'PLANNED TARGET PER DAY', f('(((E7+E8)*T6*60)/T4)*T5', target), '#,##0'],
+    [8, 'HELPERS', f('OBD!J6', people.helpers), 'TAKT TIME', f(`OBD!I${obd.takt}`, N ? ev.metrics.smv / N : null), '0.00'],
+  ];
+  for (const [r, l1, v1, l2, v2, fmt, input] of head) {
+    for (const [c1, c2, v, numFmt, blue] of [
+      [2, 4, l1, undefined, false],
+      [5, 7, v1, undefined, false],
+      [17, 19, l2, undefined, false],
+      [20, 22, v2, fmt, input],
+    ] as const) {
+      ws.mergeCells(r, c1, r, c2);
+      frame(ws, r, r, c1, c2);
+      const c = ws.getCell(r, c1);
+      c.value = v as ExcelJS.CellValue;
+      c.font = { name: FONT, size: 14, bold: true, color: blue ? BLUE : undefined };
+      c.alignment = { horizontal: 'center', vertical: 'middle' };
+      if (numFmt) c.numFmt = numFmt;
+    }
+  }
+  const logo = wb.addImage({ base64: LAYOUT_LOGO_JPEG, extension: 'jpeg' });
+  ws.addImage(logo, { tl: { col: 10.1, row: 3.1 }, ext: { width: 78, height: 78 } });
+
+  // End of the line (top) and its start (bottom), in the centre lane.
+  for (const [r, text] of [
+    [FIRST_BLOCK - 1, 'END LINE CHECK TABLE'],
+    [lastRow - 1, 'INPUT TABLE'],
+  ] as const) {
+    ws.mergeCells(r, 9, r, 15);
+    const c = ws.getCell(r, 9);
+    c.value = text;
+    c.font = { name: TNR, size: 11, bold: true };
+    c.alignment = { horizontal: 'center', vertical: 'middle' };
+    frame(ws, r, r, 9, 15);
+  }
+
+  const table = `OBD!$B$1:$L$${obd.takt}`;
+  for (let k = 0; k < pairs; k++) {
+    const top = FIRST_BLOCK + k * (BLOCK + GAP);
+    const pairNo = pairs - k;
+    stationBox(ws, ctx, top, LEFT, byPos.get(pairNo * 2 - 1), pairNo * 2 - 1, table, obd, ev.metrics.bottleneck);
+    stationBox(ws, ctx, top, RIGHT, byPos.get(pairNo * 2), pairNo * 2, table, obd, ev.metrics.bottleneck);
+    // Page breaks between pairs, so no station box is split over two pages: 12 pairs under the header on page
+    // 1, 14 on later pages (A4 portrait at the fit-to-width scale holds a little more than that).
+    const done = k + 1;
+    if (done < pairs && (done === 12 || (done > 12 && (done - 12) % 14 === 0))) ws.getRow(top + BLOCK).addPageBreak();
+  }
+  return laneShapes(ws, ctx, byPos, pairs, lastRow);
+}
+
+/**
+ * The centre lane (columns I–O) as in the workbook: per pair, the two machines facing their operators and
+ * labelled with the machine type; a TABLE between pairs; rails down both sides; blue arrows for the flow up the line.
+ */
+function laneShapes(ws: ExcelJS.Worksheet, ctx: LineCtx, byPos: Map<number, PlanEvaluation['stations'][number]>, pairs: number, lastRow: number) {
+  const g = new Grid(
+    Array.from({ length: 23 }, (_, k) => ws.getColumn(k + 1).width ?? 9.14),
+    Array.from({ length: lastRow + 2 }, (_, k) => ws.getRow(k + 1).height ?? 15),
+  );
+  const d = new LaneDrawing(g);
+  const x0 = g.x(9);
+  const x1 = g.x(16);
+  const mid = (x0 + x1) / 2;
+  const RAIL = 160_000;
+  const M = 1000; // EMU per thousandth: offsets below are in thousandths of a million EMU (≈ 0.1 mm)
+  const blockTop = (k: number) => FIRST_BLOCK + k * (BLOCK + GAP);
+
+  // Rails from the end-line table down to the input table.
+  const railTop = g.y(FIRST_BLOCK);
+  const railBottom = g.y(lastRow - 1);
+  d.rail(x0 + 20 * M, railTop, x0 + 20 * M + RAIL, railBottom);
+  d.rail(x1 - 20 * M - RAIL, railTop, x1 - 20 * M, railBottom);
+
+  const label = (st: PlanEvaluation['stations'][number] | undefined) =>
+    st?.items.length ? [...new Set(st.machines.map((m) => (ctx.machines[m]?.manual ? 'TABLE' : m)))].join(' + ') : null;
+  const depth = 844_780;
+  for (let k = 0; k < pairs; k++) {
+    const top = blockTop(k);
+    const pairNo = pairs - k;
+    const cy = (g.y(top) + g.y(top + BLOCK)) / 2;
+    const left = label(byPos.get(pairNo * 2 - 1));
+    const right = label(byPos.get(pairNo * 2));
+    if (left) d.machine(mid - depth / 2 - 30 * M, cy, true, left);
+    if (right) d.machine(mid + depth / 2 + 30 * M, cy, false, right);
+    // TABLE between this pair and the one below.
+    if (k < pairs - 1) d.box(x0 + 250 * M, g.y(top + BLOCK) + 30 * M, x1 - 250 * M, g.y(top + BLOCK + 1) - 30 * M, 'TABLE');
+  }
+  // Flow arrows: from the input table into pair 1, between pairs, and from the last pair to the end-line table.
+  for (let k = 0; k <= pairs; k++) {
+    const below = k < pairs ? g.y(blockTop(k)) + 200 * M : g.y(lastRow - 1); // bottom of the arrow
+    const above = k > 0 ? g.y(blockTop(k - 1) + BLOCK) - 170 * M : g.y(FIRST_BLOCK); // its tip
+    if (k === 0) d.arrowUp(mid, below, above + 10 * M);
+    else d.arrowUp(mid, below, above);
+  }
+  return d.xml;
+}
+
+/** Machine operators + helpers in the plan: what the OBD's MO's and HEL's add up to. */
+function obdPeople(ev: PlanEvaluation) {
+  return ev.stations.filter((s) => s.items.length).length;
 }
 
 function stationBox(
@@ -335,79 +459,98 @@ function stationBox(
   col: typeof LEFT,
   st: PlanEvaluation['stations'][number] | undefined,
   pos: number,
-  pitch: number,
+  table: string,
+  obd: ObdRefs,
   bottleneck: number | null,
 ) {
   const end = top + BLOCK - 1;
+  const [n1, n2] = col.name as [number, number];
+  const L = (c: number) => ws.getColumn(c).letter;
+  const look = (r: number, k: number) => `IFERROR(VLOOKUP(${L(col.op)}${r},${table},${k},FALSE),"")`;
+  const font = (bold = false): Partial<ExcelJS.Font> => ({ name: TNR, size: 16, bold });
+
+  // Station number beside the box.
   ws.mergeCells(top, col.no, end, col.no);
   const no = ws.getCell(top, col.no);
   no.value = pos;
-  no.font = { name: FONT, bold: true, size: 14 };
+  no.font = font(true);
   no.alignment = { horizontal: 'center', vertical: 'middle' };
-  no.border = box;
-  for (let r = top; r <= end; r++) for (const c of [col.who, col.op, col.name[0]!, col.name[1]!, col.smv, col.sum]) ws.getCell(r, c).border = box;
-  if (!st || (!st.items.length && !st.emp)) {
-    ws.mergeCells(top, col.who, end, col.who);
-    ws.getCell(top, col.who).value = 'Spare';
-    ws.getCell(top, col.who).font = { name: FONT, italic: true, color: { argb: 'FF94A3B8' } };
-    ws.getCell(top, col.who).alignment = { horizontal: 'center', vertical: 'middle' };
-    return;
-  }
-
-  // Machine (rows 1–2), operator (rows 3–4), EPF and grade (rows 5–6).
-  const machine = st.machines.map((m) => ctx.machines[m]?.name ?? m).join(' + ');
-  const person = ctx.operators.find((o) => o.id === st.emp);
-  const cells: [number, number, ExcelJS.CellValue, Partial<ExcelJS.Font>][] = [
-    [top, top + 1, machine, { size: 9 }],
-    [top + 2, top + 3, person ? person.name.toUpperCase() : 'UNSTAFFED', { bold: true, size: 11, color: person ? undefined : { argb: 'FFDC2626' } }],
-    [top + 4, end, person ? `${person.id} · ${person.grade}` : '', { size: 8, color: { argb: 'FF64748B' } }],
-  ];
-  for (const [a, b, v, font] of cells) {
-    ws.mergeCells(a, col.who, b, col.who);
-    const c = ws.getCell(a, col.who);
-    c.value = v;
-    c.font = { name: FONT, ...font };
-    c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-  }
-
-  // One row per operation (a station holds at most six here; more are summed into the last row).
-  st.items.slice(0, BLOCK).forEach((i, k) => {
-    const r = top + k;
-    ws.getCell(r, col.op).value = isNaN(Number(i.no)) ? i.no : Number(i.no);
-    ws.getCell(r, col.op).alignment = { horizontal: 'center' };
-    ws.mergeCells(r, col.name[0]!, r, col.name[1]!);
-    ws.getCell(r, col.name[0]!).value = i.share < 0.999 ? `${i.op.name} (${Math.round(i.share * 100)}%)` : i.op.name;
-    ws.getCell(r, col.smv).value = round(i.std, 4);
-    ws.getCell(r, col.smv).numFmt = '0.0000';
-    for (const c of [col.op, col.name[0]!, col.smv]) ws.getCell(r, c).font = { name: FONT, size: 9 };
-  });
-  for (let r = top + Math.min(st.items.length, BLOCK); r <= end; r++) ws.mergeCells(r, col.name[0]!, r, col.name[1]!);
-
-  // ΣSMV, pieces per hour at 100%, and BLS LVL (pitch ÷ station SMV: 1 = balanced, below 1 = overloaded).
-  const smvCol = ws.getColumn(col.smv).letter;
-  const sum = ws.getCell(top, col.sum);
-  sum.value = f(`SUM(${smvCol}${top}:${smvCol}${end})`, round(st.std, 4));
-  sum.numFmt = '0.0000';
-  sum.font = { name: FONT, bold: true, size: 10 };
-  ws.mergeCells(top + 1, col.sum, top + 2, col.sum);
-  const sumRef = `${ws.getColumn(col.sum).letter}${top}`;
-  const pcs = ws.getCell(top + 1, col.sum);
-  pcs.value = f(`IFERROR(60/${sumRef},"")`, st.std ? 60 / st.std : null);
-  pcs.numFmt = '0.0';
-  pcs.alignment = { vertical: 'middle', horizontal: 'center' };
-  ws.mergeCells(top + 4, col.sum, end, col.sum);
-  const bls = ws.getCell(top + 4, col.sum);
-  const level = st.std ? pitch / st.std : null;
-  bls.value = level == null ? '' : round(level, 2);
-  bls.numFmt = '0%';
-  bls.alignment = { vertical: 'middle', horizontal: 'center' };
-  bls.font = { name: FONT, bold: true, size: 10, color: level != null && level < 0.9 ? { argb: 'FFDC2626' } : { argb: 'FF047857' } };
-  ws.getCell(top + 3, col.sum).value = 'BLS LVL';
-  ws.getCell(top + 3, col.sum).font = { name: FONT, size: 7, color: { argb: 'FF64748B' } };
-  ws.getCell(top + 3, col.sum).alignment = { horizontal: 'center' };
   if (pos === bottleneck) {
     no.fill = RED_FILL;
     no.note = 'Bottleneck: the slowest station sets the line output.';
+  }
+
+  const left = Math.min(col.who, col.op, n1, col.smv, col.sum);
+  const right = Math.max(col.who, col.op, n2, col.smv, col.sum);
+  frame(ws, top, end, left, right);
+
+  ws.mergeCells(top, col.who, top + 1, col.who);
+  for (let r = top; r <= end; r++) ws.mergeCells(r, n1, r, n2);
+  ws.mergeCells(top + 1, col.sum, top + 2, col.sum);
+  ws.mergeCells(top + 4, col.sum, end, col.sum);
+
+  const items = st?.items.slice(0, BLOCK) ?? [];
+  const machineName = (m: string) => ctx.machines[m]?.name ?? m;
+  const firstMachine = items[0] ? machineName(items[0].op.machine) : '';
+
+  // Machine of the first operation.
+  const who = ws.getCell(top, col.who);
+  who.value = items.length ? f(look(top, 4), firstMachine) : '';
+  who.font = font();
+  who.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+
+  // Operator.
+  const person = st?.emp ? ctx.operators.find((o) => o.id === st.emp) : undefined;
+  const name = ws.getCell(top + 2, col.who);
+  name.value = person ? person.name.toUpperCase() : items.length ? 'UNSTAFFED' : '';
+  name.font = { ...font(), color: person ? undefined : { argb: 'FFDC2626' } };
+  name.alignment = { horizontal: 'center', vertical: 'middle' };
+  if (person) name.note = `${person.id} · grade ${person.grade}`;
+
+  // A different machine type later in the box (rows 4–6), as the workbook shows op 8's machine at station 11.
+  for (let r = top + 3; r <= end; r++) {
+    const it = items[r - top];
+    const c = ws.getCell(r, col.who);
+    const mine = it ? machineName(it.op.machine) : '';
+    const v = `${L(col.who)}${top}`;
+    c.value = it ? f(`IFERROR(IF(VLOOKUP(${L(col.op)}${r},${table},4,FALSE)=${v},"",VLOOKUP(${L(col.op)}${r},${table},4,FALSE)),"")`, mine === firstMachine ? '' : mine) : '';
+    c.font = font();
+    c.alignment = { horizontal: 'center', vertical: 'middle', shrinkToFit: true };
+  }
+
+  // One operation per row: op no, name and SMV looked up on the OBD.
+  for (let r = top; r <= end; r++) {
+    const it = items[r - top];
+    const op = ws.getCell(r, col.op);
+    op.value = it ? opKey(it.no) : null;
+    op.font = font();
+    op.alignment = { horizontal: 'center', vertical: 'middle' };
+    if (it && it.share < 0.999) op.note = `Shared operation: this station does ${Math.round(it.share * 100)}% of op ${it.no}.`;
+    const nm = ws.getCell(r, n1);
+    nm.value = f(look(r, 2), it ? it.op.name : '');
+    nm.font = font();
+    nm.alignment = { horizontal: 'left', vertical: 'middle' };
+    const smv = ws.getCell(r, col.smv);
+    smv.value = f(look(r, 5), it ? it.op.smv : '');
+    smv.font = font(true);
+    smv.numFmt = '0.0##';
+    smv.alignment = { horizontal: 'center', vertical: 'middle' };
+  }
+
+  // ΣSMV, pieces per hour at 100%, and the first operation's BLS LVL from the OBD.
+  const sumSmv = items.reduce((t, i) => t + i.op.smv, 0);
+  const S = `${L(col.sum)}${top}`;
+  const cells: [number, ExcelJS.CellValue, string][] = [
+    [top, f(`SUM(${L(col.smv)}${top}:${L(col.smv)}${end})`, round(sumSmv, 4)), '0.0##'],
+    [top + 1, f(`IFERROR(60/${S},"")`, sumSmv ? 60 / sumSmv : ''), '0'],
+    [top + 4, f(look(top, 11), items[0] ? (obd.bls.get(items[0].no) ?? '') : ''), '0%'],
+  ];
+  for (const [r, v, numFmt] of cells) {
+    const c = ws.getCell(r, col.sum);
+    c.value = v;
+    c.numFmt = numFmt;
+    c.font = font(true);
+    c.alignment = { horizontal: 'center', vertical: 'middle' };
   }
 }
 

@@ -5,7 +5,7 @@ export function toPayload(fields: FieldDef[], values: FormValues): Record<string
   const out: Record<string, unknown> = { ...values };
   for (const f of fields) {
     const v = values[f.name];
-    if (f.type === 'checkbox') out[f.name] = Boolean(v);
+    if (f.type === 'checkbox' || f.type === 'radio') out[f.name] = Boolean(v);
     else if (f.type === 'number') out[f.name] = v === '' || v == null ? null : Number(v);
     else if (typeof v === 'string') out[f.name] = v.trim();
   }
@@ -16,7 +16,7 @@ export function toPayload(fields: FieldDef[], values: FormValues): Record<string
 export function validateForm(fields: FieldDef[], values: FormValues, isNew: boolean): FieldErrors {
   const errors: FieldErrors = {};
   for (const f of fields) {
-    if (f.type === 'checkbox' || (!isNew && f.lockOnEdit)) continue;
+    if (f.type === 'checkbox' || f.type === 'radio' || (!isNew && f.lockOnEdit)) continue;
     const raw = values[f.name];
     const v = typeof raw === 'string' ? raw.trim() : '';
 

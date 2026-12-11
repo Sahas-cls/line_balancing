@@ -5,13 +5,14 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 
-/** Machine skill columns: live, active, non-manual machine types (helper/press/check tables are left out). */
-export const machineColumnWhere = { deletedAt: null, isActive: true, isManual: false } satisfies Prisma.MachineTypeWhereInput;
+/** Machine skill columns: live, active, non-manual machine types shown in the matrix (helper/press/check tables are left out). */
+export const machineColumnWhere = { deletedAt: null, isActive: true, isManual: false, showInSkillMatrix: true } satisfies Prisma.MachineTypeWhereInput;
 
-/** Operation skill columns: live, active skill operations of a live, active grade. */
+/** Operation skill columns: live, active skill operations shown in the matrix, of a live, active grade. */
 export const operationColumnWhere = {
   deletedAt: null,
   isActive: true,
+  showInSkillMatrix: true,
   grade: { deletedAt: null, isActive: true },
 } satisfies Prisma.SkillOperationWhereInput;
 
@@ -36,7 +37,7 @@ export async function loadColumns(): Promise<MatrixColumns> {
         code: true,
         name: true,
         operations: {
-          where: { deletedAt: null, isActive: true },
+          where: { deletedAt: null, isActive: true, showInSkillMatrix: true },
           select: { id: true, name: true },
           orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
         },

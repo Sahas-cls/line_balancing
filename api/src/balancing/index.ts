@@ -357,10 +357,9 @@ balancingRouter.get('/plans/:id/export.xlsx', requirePermission(PAGE, 'view'), a
   if (plan.styleId !== ctx.style.id) throw new HttpError(409, 'The line now runs another style: export this plan from its style.', 'STYLE_CHANGED');
   const dto = planDto(plan);
   const ev = evaluate(ctx, dto.stations, plan.basis, plan.targetDay, (plan.rules as unknown as Rules).minSkillLevel);
-  const wb = await buildWorkbook(ctx, dto, ev, { availMinutes: availMinutes(ctx.settings), preparedBy: req.user!.username });
+  const xlsx = await buildWorkbook(ctx, dto, ev, { availMinutes: availMinutes(ctx.settings), preparedBy: req.user!.username });
   const file = `${ctx.style.code}_${ctx.line.code}_Proposal${plan.number}.xlsx`.replace(/[^\w.-]+/g, '_');
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', `attachment; filename="${file}"`);
-  await wb.xlsx.write(res);
-  res.end();
+  res.end(xlsx);
 });

@@ -4,6 +4,7 @@ import { Info, ShieldCheck } from 'lucide-react';
 import clsx from 'clsx';
 import { AnimatedValue, Badge, type Tone } from '@/components/ui';
 import { fmt } from './format';
+import { levelText, SkillBall } from '@/features/skill-matrix/levels';
 import type { Plan, PlanStatus, Section } from './types';
 
 export const STATUS: Record<PlanStatus, [string, Tone]> = {
@@ -60,19 +61,22 @@ function slot(section: Section) {
 export const sectionHex = (s: Section) => PALETTE[slot(s)]![0];
 export const sectionDot = (s: Section) => PALETTE[slot(s)]![1];
 
-const LEVEL_CLS = ['bg-slate-50 text-slate-300', 'bg-rose-100 text-rose-700', 'bg-amber-100 text-amber-800', 'bg-emerald-100 text-emerald-800', 'bg-emerald-500 text-white'];
-
+/** Skill level as the skill matrix shows it: the factory's Harvey ball (◔ ◑ ◕ ●). */
 export function LevelChip({ level, invalid, size = 'sm' }: { level: number; invalid?: boolean; size?: 'sm' | 'md' }) {
+  const px = size === 'sm' ? 16 : 18;
+  if (invalid)
+    return (
+      <span
+        className="inline-grid shrink-0 place-items-center rounded-full bg-rose-600 text-[9px] font-bold text-white ring-2 ring-rose-300"
+        style={{ width: px, height: px }}
+        title="Unreadable skill value"
+      >
+        !
+      </span>
+    );
   return (
-    <span
-      className={clsx(
-        'inline-grid shrink-0 place-items-center rounded font-bold',
-        size === 'sm' ? 'h-4 w-4 text-[9px]' : 'h-5 w-5 text-[10px]',
-        invalid ? 'bg-rose-600 text-white ring-2 ring-rose-300' : LEVEL_CLS[level] ?? LEVEL_CLS[0],
-      )}
-      title={invalid ? 'Unreadable skill value' : `Skill level ${level}`}
-    >
-      {invalid ? '!' : level}
+    <span className="inline-flex shrink-0 align-middle" title={level ? `Skill level ${level} · ${levelText(level)}` : 'No skill'}>
+      <SkillBall level={level} size={px} />
     </span>
   );
 }

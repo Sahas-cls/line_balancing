@@ -223,7 +223,7 @@ function SettingsForm({ factoryId }: { factoryId: number }) {
 
       <Section
         title="Skill-level planning efficiency"
-        sub="How fast an operator at each skill level is assumed to work, as a share of standard. These drive every estimate."
+        sub="How fast an operator at each skill level is assumed to work, as a share of standard. These drive every estimate, and are the cut-offs the mobile skill assessment uses to propose a level (performance ≥ L4 value → L4, and so on)."
         aside={
           d.efficiencyConfirmed ? (
             <Badge tone="green">Confirmed by {d.efficiencyConfirmed.by ?? 'a removed user'} · {new Date(d.efficiencyConfirmed.at).toLocaleDateString()}</Badge>

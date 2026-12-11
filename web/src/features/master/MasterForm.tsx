@@ -116,6 +116,34 @@ function Field({ field: f, value, error, locked, onChange }: FieldProps) {
     );
   }
 
+  if (f.type === 'radio') {
+    const choices = [
+      { v: true, label: f.trueLabel ?? 'Yes' },
+      { v: false, label: f.falseLabel ?? 'No' },
+    ];
+    return (
+      <fieldset className={clsx('rounded-lg border border-slate-200 p-3 text-sm text-slate-700', wide)}>
+        <legend className="px-1 text-sm font-medium text-slate-700">{f.label}</legend>
+        <div className="flex gap-6">
+          {choices.map((c) => (
+            <label key={String(c.v)} className="flex cursor-pointer items-center gap-2">
+              <input
+                type="radio"
+                name={id}
+                className="h-4 w-4 border-slate-300 text-brand-600"
+                checked={Boolean(value) === c.v}
+                disabled={locked}
+                onChange={() => onChange(c.v)}
+              />
+              <span>{c.label}</span>
+            </label>
+          ))}
+        </div>
+        {f.hint && <p className="mt-1 text-xs text-slate-500">{f.hint}</p>}
+      </fieldset>
+    );
+  }
+
   const str = typeof value === 'string' ? value : '';
   const describedBy = error ? `${id}-err` : undefined;
   const common = {

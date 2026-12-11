@@ -13,6 +13,7 @@ import { sequenceRouter } from './sequence/index.js';
 import { machineCapacityRouter } from './machine-capacity/index.js';
 import { settingsRouter } from './settings/index.js';
 import { balancingRouter } from './balancing/index.js';
+import { skillAssessmentRouter } from './skill-assessment/index.js';
 
 export function createApp() {
   const app = express();
@@ -35,6 +36,7 @@ export function createApp() {
   app.use('/api/machine-capacity', requireAuth, requirePageAccess('machine-capacity'), machineCapacityRouter);
   app.use('/api/settings', requireAuth, settingsRouter);
   app.use('/api/balancing', requireAuth, balancingRouter);
+  app.use('/api/skill-assessment', requireAuth, skillAssessmentRouter);
   app.use('/api/users', requireAuth, requireAdmin, usersRouter);
 
   app.use('/api', notFoundHandler);

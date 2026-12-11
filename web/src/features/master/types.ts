@@ -33,7 +33,9 @@ export type FieldDef =
   | (FieldBase & { type: 'text'; maxLength?: number; pattern?: { re: RegExp; message: string }; suggestions?: string[]; mono?: boolean })
   | (FieldBase & { type: 'number'; min?: number; max?: number; step?: number })
   | (FieldBase & { type: 'select'; options?: Option[]; optionsFrom?: string; emptyLabel?: string })
-  | (FieldBase & { type: 'checkbox' });
+  | (FieldBase & { type: 'checkbox' })
+  /** Yes/No choice stored as a boolean. */
+  | (FieldBase & { type: 'radio'; trueLabel?: string; falseLabel?: string });
 
 export interface ColumnDef<T> {
   header: string;
@@ -55,6 +57,8 @@ export type InlineEdit<T> = {
 } & (
   | { type: 'select'; options: { value: string; label: string }[]; emptyLabel?: string }
   | { type: 'number'; min?: number; max?: number; step?: number; decimals?: number }
+  /** A checkbox that saves as soon as it is clicked. value() gives 'true' or 'false'. */
+  | { type: 'checkbox' }
 );
 
 /** A list filter backed by another master's options, kept in the URL as ?<param>=<id>. */

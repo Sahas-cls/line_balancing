@@ -5,6 +5,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Modal } from '@/components/Modal';
+import { SkillBall } from '@/features/skill-matrix/levels';
 import { useBalancing } from './store';
 
 export function ConfirmEfficiencyButton({ className, children }: { who?: string; className?: string; children: ReactNode }) {
@@ -48,7 +49,9 @@ export function ConfirmEfficiencyButton({ className, children }: { who?: string;
           <div className="mb-4 grid grid-cols-4 gap-2 text-center">
             {[1, 2, 3, 4].map((l) => (
               <div key={l} className="rounded-lg bg-slate-50 p-2">
-                <div className="text-[11px] text-slate-500">Level {l}</div>
+                <div className="flex items-center justify-center gap-1 text-[11px] text-slate-500">
+                  <SkillBall level={l} size={14} /> Level {l}
+                </div>
                 <div className="text-base font-semibold">{s[`effLevel${l}` as 'effLevel1']}%</div>
               </div>
             ))}

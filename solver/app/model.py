@@ -20,6 +20,10 @@ Hard rules (factory balancing settings, per run):
   Σ_j y[j,m] ≤ machines of type m    the line's machine count (manual workplaces have no limit)
 
 Goals are lexicographic: phase 1 settles the main goal, phase 2 keeps it and improves the second one.
+
+Sewing sequence (soft): phase 2 also keeps each workstation's work close together in the sequence. A station's
+spread is the distance, in sequence steps, between its first and last operation; the tidy-up minimises the total
+spread, so a station does not mix op 5 with op 80 and send pieces back up the line. It never costs output.
 """
 from __future__ import annotations
 
@@ -34,6 +38,14 @@ from .schema import Problem, Rules, SolveResponse, StationOut, TaskOut
 from .order import order_stations
 
 HOUR = 6000  # centi-minutes
+# Tidy-up weights (output already fixed).
+W_SEQ = 20
+W_SPLIT = 1
+W_MACHINE = 1
+# Share of the time budget kept for the tidy-up phase. Output comes first, so it stays small. Tested on Line 04 /
+# 1617 (109 ops, 35 operators): the sequence spread keeps falling the longer the tidy-up runs, so the Thorough
+# search time gives the most compact stations.
+TIDY_SHARE = 0.2
 
 
 @dataclass
@@ -46,6 +58,39 @@ class Built:
     u: list[cp_model.IntVar]
     load: list[cp_model.IntVar]
     smv: list[int] = field(default_factory=list)
+    spread: object = None  # total sequence spread of all stations, built on first use
+
+
+def _seq_spread(b: Built, p: Problem):
+    """Σ over stations of (last − first sequence step of its work). Steps are dense ranks of seq, so gaps in the
+    numbering (10, 20, 30 …) don't count."""
+    if b.spread is not None:
+        return b.spread
+    rank = {v: n for n, v in enumerate(sorted({o.seq for o in p.ops}))}
+    step = [rank[o.seq] for o in p.ops]
+    top = max(step, default=0)
+    m = b.model
+    parts = []
+    for j in range(len(p.operators)):
+        mine = [i for i in range(len(p.ops)) if (i, j) in b.x]
+        if len(mine) < 2 or min(step[i] for i in mine) == max(step[i] for i in mine):
+            continue
+        hi = m.new_int_var(0, top, f"seqhi{j}")
+        lo = m.new_int_var(0, top, f"seqlo{j}")
+        for i in mine:
+            m.add(hi >= step[i]).only_enforce_if(b.x[i, j])
+            m.add(lo <= step[i]).only_enforce_if(b.x[i, j])
+        m.add(lo <= hi)
+        parts.append(hi - lo)
+    b.spread = sum(parts) if parts else 0
+    return b.spread
+
+
+def _tidy(b: Built, p: Problem):
+    """Tidy-up objective at a fixed output. One step of sequence spread outweighs 20 extra operator-operation pairs,
+    so the sequence comes first; splits, machine types and skill-grade gaps (one point per grade step) break ties.
+    (A separate spread-then-splits pass was tried: its second stage rarely finished in time.)"""
+    return W_SEQ * _seq_spread(b, p) + W_SPLIT * sum(b.x.values()) + W_MACHINE * sum(b.y.values()) + _costs(b, p, 20)
 
 
 def _build(p: Problem, rules: Rules, machine_limits: bool = True) -> Built:
@@ -114,6 +159,17 @@ def _build(p: Problem, rules: Rules, machine_limits: bool = True) -> Built:
     return Built(m, P, x, t, y, u, load, smv)
 
 
+class _Snap:
+    """The values of one solution, kept so a later phase that finds nothing in its time can't lose it."""
+
+    def __init__(self, s: cp_model.CpSolver, b: Built):
+        vs = [b.P, *b.x.values(), *b.t.values(), *b.y.values(), *b.u, *b.load]
+        self._v = {v.index: s.value(v) for v in vs}
+
+    def value(self, v) -> int:
+        return self._v[v.index]
+
+
 def _solver(seconds: float) -> cp_model.CpSolver:
     s = cp_model.CpSolver()
     s.parameters.max_time_in_seconds = max(0.5, seconds)
@@ -128,9 +184,7 @@ def _ok(status) -> bool:
 
 def _hint_from(b: Built, s: cp_model.CpSolver):
     b.model.clear_hints()
-    for k, v in b.x.items():
-        b.model.add_hint(v, s.value(v))
-    for k, v in b.t.items():
+    for v in [*b.x.values(), *b.t.values()]:
         b.model.add_hint(v, s.value(v))
 
 
@@ -156,7 +210,7 @@ def solve(p: Problem) -> SolveResponse:
     budget = float(p.timeLimitSec)
     deadline = t0 + budget
     left = lambda: max(0.0, deadline - time.perf_counter())  # noqa: E731
-    tidy_cap = max(3.0, 0.2 * budget)
+    tidy_cap = max(5.0, TIDY_SHARE * budget)
 
     target = max(0, round(p.targetPerHour * 100))
     b = _build(p, p.rules)
@@ -164,10 +218,21 @@ def solve(p: Problem) -> SolveResponse:
     s = _solver(budget)
     status_text = "OPTIMAL"
     note = ""
+    # Every phase keeps the previous phase's goals as constraints, so the latest solution found is the best one.
+    last: _Snap | None = None
 
     def run(seconds: float):
+        nonlocal last
         s.parameters.max_time_in_seconds = max(1.0, seconds)
-        return s.solve(b.model)
+        st = s.solve(b.model)
+        if _ok(st):
+            last = _Snap(s, b)
+        return st
+
+    def tidy(seconds: float):
+        """Output already fixed: compact sewing sequence on every station, then fewer splits and machine types."""
+        b.model.minimize(_tidy(b, p))
+        return run(seconds)
 
     def best_output(main_share: float):
         """Max output, then the same output with the fewest splits and combinations and the cheapest skill matches."""
@@ -181,13 +246,8 @@ def solve(p: Problem) -> SolveResponse:
         best = s.value(b.P)
         _hint_from(b, s)
         b.model.add(b.P >= best)
-        b.model.minimize(100 * sum(b.x.values()) + 60 * sum(b.y.values()) + _costs(b, p))
-        st2 = run(min(tidy_cap, left()))
-        if _ok(st2):
-            return st2
-        b.model.clear_objective()
-        b.model.maximize(b.P)
-        return run(min(5.0, left()))
+        tidy(min(tidy_cap, left()))  # if it finds nothing in time, the max-output solution stands
+        return st
 
     if p.objective == "MIN_MANPOWER":
         # Phase 1: fewest people that still reach the target.
@@ -202,14 +262,21 @@ def solve(p: Problem) -> SolveResponse:
             # Phase 2: with that many people, as much output as possible.
             b.model.add(sum(b.u) <= people)
             b.model.maximize(b.P)
-            st = run(left())
+            st = run(max(1.0, left() - min(tidy_cap, 0.5 * left())))
+            if _ok(st):
+                # Phase 3: same people and output, tidy work (sequence, splits).
+                best = s.value(b.P)
+                _hint_from(b, s)
+                b.model.add(b.P >= best)
+                tidy(max(1.0, left()))
         else:
             # Target out of reach (or not reached in the time allowed): the best output with everyone, solved
             # the same way as MAX_OUTPUT.
             proven = st == cp_model.INFEASIBLE
             b = _build(p, p.rules)
+            last = None
             _hint_previous(b, p)
-            st = best_output(0.8)
+            st = best_output(1 - TIDY_SHARE)
             status_text = "TARGET_NOT_MET"
             note = (
                 f"The target of {p.targetPerHour:.1f} pcs/h is not reachable with the {len(p.operators)} operators present."
@@ -219,7 +286,7 @@ def solve(p: Problem) -> SolveResponse:
     elif p.objective in ("MIN_MOVEMENTS", "BALANCE"):
         # Phase 1: highest output.
         b.model.maximize(b.P)
-        st = run(0.8 * budget)
+        st = run((1 - TIDY_SHARE) * budget)
         if _ok(st):
             best = s.value(b.P)
             if st != cp_model.OPTIMAL:
@@ -228,7 +295,8 @@ def solve(p: Problem) -> SolveResponse:
             if p.objective == "MIN_MOVEMENTS" and p.previous:
                 floor = min(target, int(best * 0.97)) if target else int(best * 0.97)
                 b.model.add(b.P >= max(floor, 1))
-                b.model.minimize(_movements(b, p))
+                # Movements first; sequence spread only breaks ties.
+                b.model.minimize(1000 * _movements(b, p) + _seq_spread(b, p))
             elif p.objective == "BALANCE":
                 b.model.add(b.P >= best)
                 hi = b.model.new_int_var(0, HOUR, "hi")
@@ -236,42 +304,42 @@ def solve(p: Problem) -> SolveResponse:
                 for j, lj in enumerate(b.load):
                     b.model.add(hi >= lj)
                     b.model.add(lo <= lj + HOUR * (1 - b.u[j]))
-                b.model.minimize(hi - lo)
+                # Even loads first (centi-minutes); sequence spread only breaks ties.
+                b.model.minimize(100 * (hi - lo) + _seq_spread(b, p))
             else:
                 b.model.add(b.P >= best)
-                b.model.minimize(100 * sum(b.x.values()) + 60 * sum(b.y.values()) + _costs(b, p))
-            st2 = run(max(3.0, min(tidy_cap, left())))
-            if _ok(st2):
-                st = st2
+            # If phase 2 finds nothing in time, phase 1's answer stands.
+            if p.objective == "MIN_MOVEMENTS" and not p.previous:
+                tidy(max(3.0, min(tidy_cap, left())))
             else:
-                # Phase 2 found nothing in time: phase 1's answer stands.
-                b.model.clear_objective()
-                b.model.maximize(b.P)
-                st = run(min(5.0, max(1.0, left())))
+                run(max(3.0, min(tidy_cap, left())))
     else:
-        st = best_output(0.8)
+        st = best_output(1 - TIDY_SHARE)
 
     ms = round((time.perf_counter() - t0) * 1000)
-    if not _ok(st):
+    if last is None:
         return SolveResponse(status="INFEASIBLE", note=diagnose(p), ms=ms)
+    if not _ok(st) and status_text == "OPTIMAL":
+        status_text = "FEASIBLE"
+    sol = last
 
-    out = _read(b, s, p)
-    P = s.value(b.P) / 100
-    if status_text != "TARGET_NOT_MET" and target and s.value(b.P) < target:
+    out = _read(b, sol, p)
+    P = sol.value(b.P) / 100
+    if status_text != "TARGET_NOT_MET" and target and sol.value(b.P) < target:
         status_text = "TARGET_NOT_MET"
         note = f"Best output {P:.1f} pcs/h is below the target of {p.targetPerHour:.1f} pcs/h."
     # A machine type limits output when every machine of it is in use and the people on them have no idle time.
     at_limit = []
     for mt, n in p.machineCounts.items():
-        users = [j for (j, k), v in b.y.items() if k == mt and s.value(v)]
-        if users and len(users) >= n and all(s.value(b.load[j]) >= HOUR - 100 for j in users):
+        users = [j for (j, k), v in b.y.items() if k == mt and sol.value(v)]
+        if users and len(users) >= n and all(sol.value(b.load[j]) >= HOUR - 100 for j in users):
             at_limit.append(mt)
     return SolveResponse(
         status=status_text,
         note=note,
         P=P,
         stations=out,
-        binding=_binding(b, s, p, at_limit),
+        binding=_binding(b, sol, p, at_limit),
         atLimit=sorted(at_limit),
         ms=round((time.perf_counter() - t0) * 1000),
     )
@@ -289,16 +357,16 @@ def _movements(b: Built, p: Problem):
     return sum(terms)
 
 
-def _costs(b: Built, p: Problem):
+def _costs(b: Built, p: Problem, per: int = 1):
     terms = []
     for (i, j), v in b.x.items():
         c = p.operators[j].cost.get(p.ops[i].id, 0)
         if c:
-            terms.append(c * v)
+            terms.append(max(1, c // per) * v)
     return sum(terms) if terms else 0
 
 
-def _read(b: Built, s: cp_model.CpSolver, p: Problem) -> list[StationOut]:
+def _read(b: Built, s: "_Snap", p: Problem) -> list[StationOut]:
     # Each operation's work goes to its operators in proportion to what they produce; shares sum to 1 exactly.
     made: dict[int, dict[int, int]] = {}
     for (i, j), tv in b.t.items():
@@ -317,7 +385,7 @@ def _read(b: Built, s: cp_model.CpSolver, p: Problem) -> list[StationOut]:
     return order_stations(p, {p.operators[j].id: tasks for j, tasks in by_person.items()})
 
 
-def _binding(b: Built, s: cp_model.CpSolver, p: Problem, at_limit: list[str]) -> str:
+def _binding(b: Built, s: "_Snap", p: Problem, at_limit: list[str]) -> str:
     if at_limit:
         return "Machines at their limit: " + ", ".join(f"{p.machineCounts[m]} × {p.machineNames.get(m, m)}" for m in sorted(at_limit))
     used = [j for j in range(len(p.operators)) if s.value(b.u[j])]

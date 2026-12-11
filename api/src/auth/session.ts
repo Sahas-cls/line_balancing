@@ -50,6 +50,13 @@ export function verifyToken(token: string, now = Date.now()): SessionClaims | nu
   }
 }
 
+/** The session token: the web app's cookie, or `Authorization: Bearer <token>` from the mobile app. */
+export function readSessionToken(req: Request): string | undefined {
+  const auth = req.headers.authorization;
+  if (auth?.startsWith('Bearer ')) return auth.slice(7).trim() || undefined;
+  return readSessionCookie(req);
+}
+
 export function readSessionCookie(req: Request): string | undefined {
   const header = req.headers.cookie;
   if (!header) return undefined;

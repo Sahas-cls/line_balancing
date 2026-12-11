@@ -12,6 +12,7 @@ import { SequencePage } from '@/features/sequence/SequencePage';
 import { MachineCapacityPage } from '@/features/machine-capacity/MachineCapacityPage';
 import { FactorySettingsPage } from '@/features/settings/FactorySettingsPage';
 import { BalancingPage } from '@/features/balancing/BalancingPage';
+import { SkillAssessmentPage } from '@/features/skill-assessment/SkillAssessmentPage';
 
 export function App() {
   return (
@@ -29,6 +30,7 @@ export function App() {
         <Route path="/sequence" element={<RequirePage page="sequence"><SequencePage /></RequirePage>} />
         <Route path="/sequence/:styleId" element={<RequirePage page="sequence"><SequencePage /></RequirePage>} />
         <Route path="/balance" element={<RequirePage page="line-balancing"><BalancingPage /></RequirePage>} />
+        <Route path="/assessments" element={<RequirePage page="skill-assessment"><SkillAssessmentPage /></RequirePage>} />
         <Route path="/users" element={<RequirePage page="admin"><UserAccessPage /></RequirePage>} />
         <Route
           path="*"
@@ -50,6 +52,7 @@ export function App() {
 /** The first page the user may open, in menu order. */
 const LANDING: [page: string, path: string][] = [
   ...MASTER_PAGES.map((m): [string, string] => [m.resource, masterPath(m.resource)]),
+  ['skill-assessment', '/assessments'],
   ['machine-capacity', '/capacity'],
   ['sequence', '/sequence'],
   ['imports', '/imports'],

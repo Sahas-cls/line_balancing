@@ -33,6 +33,8 @@ export const PAGES: PageDef[] = [
   { key: 'sequence', label: 'Operation sequence', group: 'Data', actions: ['view', 'edit'] },
   { key: 'imports', label: 'Excel imports', group: 'Data', actions: CRUD },
   { key: 'line-balancing', label: 'Line balancing', group: 'Plan', actions: CRUD },
+  // add = record and submit time studies (mobile app), edit = approve or reject them.
+  { key: 'skill-assessment', label: 'Skill assessment', group: 'Plan', actions: ['view', 'add', 'edit'] },
   { key: 'settings', label: 'Factory settings', group: 'Admin', actions: ['view', 'edit'] },
 ];
 

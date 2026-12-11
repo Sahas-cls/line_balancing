@@ -75,6 +75,29 @@ export function InlineCell<T extends MasterRow>({ cfg, row, edit, children }: { 
     setError(null);
   };
 
+  if (edit.type === 'checkbox') {
+    const checked = current === 'true';
+    return (
+      <span className="relative inline-flex items-center gap-1">
+        <input
+          type="checkbox"
+          className="h-4 w-4 cursor-pointer rounded border-slate-300 text-brand-600 disabled:cursor-wait"
+          checked={checked}
+          disabled={save.isPending}
+          onChange={() => void commit(checked ? 'false' : 'true')}
+          title={`Click to change ${edit.label}`}
+          aria-label={`${edit.label} of ${cfg.label(row)}`}
+        />
+        {save.isPending && <Spinner className="h-3 w-3" />}
+        {error && (
+          <span role="alert" className="absolute left-0 top-full z-10 mt-1 whitespace-nowrap rounded bg-rose-600 px-2 py-1 text-[11px] font-medium text-white shadow">
+            {error}
+          </span>
+        )}
+      </span>
+    );
+  }
+
   if (!open) {
     return (
       <button
@@ -177,13 +200,15 @@ function NumberBox<T>({
 
 /* ---------------- values ---------------- */
 
-function toPayload<T>(edit: InlineEdit<T>, value: string): string | number | null {
+function toPayload<T>(edit: InlineEdit<T>, value: string): string | number | boolean | null {
+  if (edit.type === 'checkbox') return value === 'true';
   const v = value.trim();
   if (!v) return null;
   return edit.type === 'number' ? Number(v) : v;
 }
 
 function shown<T>(edit: InlineEdit<T>, value: string) {
+  if (edit.type === 'checkbox') return value === 'true' ? 'yes' : 'no';
   if (!value) return 'none';
   if (edit.type === 'select') return edit.options.find((o) => o.value === value)?.label ?? value;
   return value;
@@ -192,7 +217,7 @@ function shown<T>(edit: InlineEdit<T>, value: string) {
 /** Same rules as the API, so most mistakes are shown before a round trip. */
 function check<T>(edit: InlineEdit<T>, value: string): string | null {
   const v = value.trim();
-  if (!v || edit.type === 'select') return null;
+  if (!v || edit.type === 'select' || edit.type === 'checkbox') return null;
   const n = Number(v);
   if (!Number.isFinite(n)) return 'Enter a number';
   if (edit.min != null && n < edit.min) return `Must be at least ${edit.min}`;

@@ -26,11 +26,13 @@ export const skillOperations: ResourceDef<Row> = {
   },
   defaultSort: 'order',
   filters: { gradeId: (id) => ({ gradeId: id }) },
+  inlineFields: ['showInSkillMatrix'],
   schema: z.object({
     gradeId: refId('Pick a grade'),
     name: text(160),
     sortOrder: intRange(0, 999),
     isActive: active,
+    showInSkillMatrix: z.boolean().default(true),
   }),
 
   validate: (d) => collect({ gradeId: missingRef(prisma.operationGrade, d.gradeId, 'This grade no longer exists') }),
@@ -42,6 +44,7 @@ export const skillOperations: ResourceDef<Row> = {
     name: r.name,
     sortOrder: r.sortOrder,
     isActive: r.isActive,
+    showInSkillMatrix: r.showInSkillMatrix,
     ratedCount: r._count.ratings,
     updatedAt: r.updatedAt,
   }),

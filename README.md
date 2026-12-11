@@ -7,6 +7,7 @@ React + Tailwind + TanStack Query front end, Express + Prisma + MySQL back end. 
 |---|---|
 | `api/` | Node 22, Express 5, TypeScript, Prisma 6, zod, MySQL 8 (WAMP) |
 | `web/` | React 19, Vite 6, Tailwind 3, TanStack Query 5, React Router 6, lucide-react |
+| `mobile/` | Flutter 3.35 Operator Skill Assessment app (time studies). Same API and database, see `mobile/README.md` |
 
 ## Setup
 

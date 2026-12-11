@@ -29,7 +29,9 @@ export const machineTypes: ResourceDef<Row> = {
     stitchClass: optText(10),
     isManual: z.boolean().default(false),
     isActive: active,
+    showInSkillMatrix: z.boolean().default(true),
   }),
+  inlineFields: ['showInSkillMatrix'],
   lockedOnEdit: ['code'],
 
   toDto: (r) => ({
@@ -39,6 +41,7 @@ export const machineTypes: ResourceDef<Row> = {
     stitchClass: r.stitchClass,
     isManual: r.isManual,
     isActive: r.isActive,
+    showInSkillMatrix: r.showInSkillMatrix,
     operationCount: r._count.operations,
     updatedAt: r.updatedAt,
   }),

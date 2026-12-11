@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useIsFetching, useIsMutating } from '@tanstack/react-query';
-import { FileSpreadsheet, LayoutDashboard, ListOrdered, LogOut, Menu, Scale, ShieldCheck, SlidersHorizontal, X, Zap, type LucideIcon } from 'lucide-react';
+import { ClipboardCheck, FileSpreadsheet, LayoutDashboard, ListOrdered, LogOut, Menu, Scale, ShieldCheck, SlidersHorizontal, X, Zap, type LucideIcon } from 'lucide-react';
 import clsx from 'clsx';
 import { MASTER_NAV, masterPath } from '@/features/master/nav';
 import { useCan, useLogout, useMe } from '@/features/auth/auth-api';
@@ -27,6 +27,7 @@ const NAV: [string, NavItem[]][] = [
   ['Plan', [
     { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, soon: true },
     { to: '/balance', label: 'Line balancing', icon: Scale, page: 'line-balancing' },
+    { to: '/assessments', label: 'Skill assessments', icon: ClipboardCheck, page: 'skill-assessment' },
   ]],
   ['Data', [
     { to: '/capacity', label: 'Machine capacity', icon: Zap, page: 'machine-capacity' },

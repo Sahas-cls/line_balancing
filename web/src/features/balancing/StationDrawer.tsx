@@ -10,6 +10,7 @@ import { useBalancing } from './store';
 import { candidates, evaluate, operatorById } from './engine';
 import { fmt, pct, stationLabel } from './format';
 import { Delta, LevelChip, SectionTitle } from './parts';
+import { SkillBall } from '@/features/skill-matrix/levels';
 import { useOperationMove, usePlanEdit } from './use-plan-edit';
 import { bottleneckInsight, type BottleneckInsight } from './bottleneck';
 import type { StepProps } from './BalancingPage';
@@ -123,6 +124,13 @@ export function StationDrawer({ plan, select, pos, onClose }: StepProps & { pos:
                       <HelpTip title="Skill level (1–4)">
                         The operator's level on the machine this operation needs, from the skill matrix. This run needs level{' '}
                         {state.settings.minSkillLevel} or more.
+                        <div className="mt-1.5 flex items-center gap-2.5">
+                          {[1, 2, 3, 4].map((l) => (
+                            <span key={l} className="flex items-center gap-1">
+                              <SkillBall level={l} size={14} /> {l}
+                            </span>
+                          ))}
+                        </div>
                       </HelpTip>
                     </HeadTip>
                   </th>

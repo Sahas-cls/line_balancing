@@ -32,21 +32,22 @@ model Factory {
 
 /// Sewing lines, the factory they belong to and the style they are running.
 model Line {
-  id             Int             @id @default(autoincrement())
-  code           String          @unique @db.VarChar(20)
-  name           String          @db.VarChar(60)
-  factoryId      Int             @map("factory_id")
-  supervisor     String?         @db.VarChar(120)
-  currentStyleId Int?            @map("current_style_id")
-  isActive       Boolean         @default(true) @map("is_active")
-  createdAt      DateTime        @default(now()) @map("created_at")
-  updatedAt      DateTime        @updatedAt @map("updated_at")
-  deletedAt      DateTime?       @map("deleted_at")
-  factory        Factory         @relation(fields: [factoryId], references: [id], onDelete: Restrict)
-  currentStyle   Style?          @relation(fields: [currentStyleId], references: [id], onDelete: SetNull)
+  id             Int               @id @default(autoincrement())
+  code           String            @unique @db.VarChar(20)
+  name           String            @db.VarChar(60)
+  factoryId      Int               @map("factory_id")
+  supervisor     String?           @db.VarChar(120)
+  currentStyleId Int?              @map("current_style_id")
+  isActive       Boolean           @default(true) @map("is_active")
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+  deletedAt      DateTime?         @map("deleted_at")
+  factory        Factory           @relation(fields: [factoryId], references: [id], onDelete: Restrict)
+  currentStyle   Style?            @relation(fields: [currentStyleId], references: [id], onDelete: SetNull)
   operators      Operator[]
   machines       LineMachine[]
   balancingPlans BalancingPlan[]
+  assessments    SkillAssessment[]
 
   @@index([factoryId])
   @@index([currentStyleId])
@@ -56,26 +57,27 @@ model Line {
 
 /// A garment style. Its operations are the operation bulletin (OB) the optimiser balances.
 model Style {
-  id                    Int             @id @default(autoincrement())
-  code                  String          @unique @db.VarChar(30)
-  product               String?         @db.VarChar(120)
-  buyer                 String?         @db.VarChar(80)
-  description           String?         @db.VarChar(255)
-  isActive              Boolean         @default(true) @map("is_active")
-  createdAt             DateTime        @default(now()) @map("created_at")
-  updatedAt             DateTime        @updatedAt @map("updated_at")
-  deletedAt             DateTime?       @map("deleted_at")
+  id                    Int               @id @default(autoincrement())
+  code                  String            @unique @db.VarChar(30)
+  product               String?           @db.VarChar(120)
+  buyer                 String?           @db.VarChar(80)
+  description           String?           @db.VarChar(255)
+  isActive              Boolean           @default(true) @map("is_active")
+  createdAt             DateTime          @default(now()) @map("created_at")
+  updatedAt             DateTime          @updatedAt @map("updated_at")
+  deletedAt             DateTime?         @map("deleted_at")
   /// Set when an IE user confirms the operation sequence in the sequence editor; cleared when the order changes.
-  sequenceConfirmedAt   DateTime?       @map("sequence_confirmed_at")
-  sequenceConfirmedById Int?            @map("sequence_confirmed_by_id")
-  sequenceConfirmedBy   User?           @relation(fields: [sequenceConfirmedById], references: [id], onDelete: SetNull)
+  sequenceConfirmedAt   DateTime?         @map("sequence_confirmed_at")
+  sequenceConfirmedById Int?              @map("sequence_confirmed_by_id")
+  sequenceConfirmedBy   User?             @relation(fields: [sequenceConfirmedById], references: [id], onDelete: SetNull)
   /// Planned headcount: the OBD "MO's" and "HEL's". Pitch time = line SMV ÷ (operators + helpers) and
   /// MAN LVL = SMV ÷ pitch time. Read from the OB GSD "MO + HLP" cells at import, or typed in.
-  plannedOperators      Int?            @map("planned_operators") @db.SmallInt
-  plannedHelpers        Int?            @map("planned_helpers") @db.SmallInt
+  plannedOperators      Int?              @map("planned_operators") @db.SmallInt
+  plannedHelpers        Int?              @map("planned_helpers") @db.SmallInt
   operations            Operation[]
   lines                 Line[]
   balancingPlans        BalancingPlan[]
+  assessments           SkillAssessment[]
 
   @@index([deletedAt])
   @@map("styles")
@@ -83,19 +85,21 @@ model Style {
 
 /// Machine types and manual workplaces (helper, press or check table).
 model MachineType {
-  id             Int                    @id @default(autoincrement())
-  code           String                 @unique @db.VarChar(20)
-  name           String                 @db.VarChar(120)
-  stitchClass    String?                @map("stitch_class") @db.VarChar(10)
-  isManual       Boolean                @default(false) @map("is_manual")
-  isActive       Boolean                @default(true) @map("is_active")
-  createdAt      DateTime               @default(now()) @map("created_at")
-  updatedAt      DateTime               @updatedAt @map("updated_at")
-  deletedAt      DateTime?              @map("deleted_at")
-  operations     Operation[]
-  operatorSkills OperatorMachineSkill[]
-  lineCounts     LineMachine[]
-  skillHistory   SkillRatingHistory[]
+  id                Int                    @id @default(autoincrement())
+  code              String                 @unique @db.VarChar(20)
+  name              String                 @db.VarChar(120)
+  stitchClass       String?                @map("stitch_class") @db.VarChar(10)
+  isManual          Boolean                @default(false) @map("is_manual")
+  isActive          Boolean                @default(true) @map("is_active")
+  /// false keeps the machine type in the master but leaves it out of the skill matrix.
+  showInSkillMatrix Boolean                @default(true) @map("show_in_skill_matrix")
+  createdAt         DateTime               @default(now()) @map("created_at")
+  updatedAt         DateTime               @updatedAt @map("updated_at")
+  deletedAt         DateTime?              @map("deleted_at")
+  operations        Operation[]
+  operatorSkills    OperatorMachineSkill[]
+  lineCounts        LineMachine[]
+  skillHistory      SkillRatingHistory[]
 
   @@index([deletedAt])
   @@map("machine_types")
@@ -113,25 +117,27 @@ enum OperationCategory {
 /// One operation of a style, in bulletin order. machineTypeId is null for an imported row whose machine was not
 /// in the machine master: it must be set on the Operations page before the style can be balanced.
 model Operation {
-  id            Int               @id @default(autoincrement())
-  styleId       Int               @map("style_id")
-  opNo          String            @map("op_no") @db.VarChar(20)
-  seq           Int
-  name          String            @db.VarChar(160)
-  section       String?           @db.VarChar(40)
-  category      OperationCategory @default(SEWING)
-  machineTypeId Int?              @map("machine_type_id")
-  smv           Decimal           @db.Decimal(8, 4)
-  requiredGrade String?           @map("required_grade") @db.VarChar(2)
+  id             Int                           @id @default(autoincrement())
+  styleId        Int                           @map("style_id")
+  opNo           String                        @map("op_no") @db.VarChar(20)
+  seq            Int
+  name           String                        @db.VarChar(160)
+  section        String?                       @db.VarChar(40)
+  category       OperationCategory             @default(SEWING)
+  machineTypeId  Int?                          @map("machine_type_id")
+  smv            Decimal                       @db.Decimal(8, 4)
+  requiredGrade  String?                       @map("required_grade") @db.VarChar(2)
   /// Added after the sequence was arranged (import or form): waits to be placed in the sequence editor.
-  unplaced      Boolean           @default(false)
-  workAid       String?           @map("work_aid") @db.VarChar(120)
-  createdAt     DateTime          @default(now()) @map("created_at")
-  updatedAt     DateTime          @updatedAt @map("updated_at")
-  deletedAt     DateTime?         @map("deleted_at")
-  style         Style             @relation(fields: [styleId], references: [id], onDelete: Restrict)
-  machineType   MachineType?      @relation(fields: [machineTypeId], references: [id], onDelete: Restrict)
-  stationTasks  StationTask[]
+  unplaced       Boolean                       @default(false)
+  workAid        String?                       @map("work_aid") @db.VarChar(120)
+  createdAt      DateTime                      @default(now()) @map("created_at")
+  updatedAt      DateTime                      @updatedAt @map("updated_at")
+  deletedAt      DateTime?                     @map("deleted_at")
+  style          Style                         @relation(fields: [styleId], references: [id], onDelete: Restrict)
+  machineType    MachineType?                  @relation(fields: [machineTypeId], references: [id], onDelete: Restrict)
+  stationTasks   StationTask[]
+  operatorSkills OperatorStyleOperationSkill[]
+  assessments    SkillAssessment[]
 
   // OBD (operation breakdown). 100% TGT, MAN LVL and BLS LVL are not stored: they are worked out when read
   // (api/src/lib/obd.ts), so they never go stale when an SMV or the style's planned headcount changes.
@@ -157,22 +163,24 @@ enum OperatorKind {
 
 /// Everyone who can be planned on a line. EPF numbers come from HR and are never generated.
 model Operator {
-  id              Int                      @id @default(autoincrement())
-  epf             String                   @unique @db.VarChar(20)
-  name            String                   @db.VarChar(120)
-  callingName     String                   @map("calling_name") @db.VarChar(70)
-  grade           String                   @db.VarChar(3)
-  kind            OperatorKind             @default(ROSTER)
-  lineId          Int                      @map("line_id")
-  isActive        Boolean                  @default(true) @map("is_active")
-  createdAt       DateTime                 @default(now()) @map("created_at")
-  updatedAt       DateTime                 @updatedAt @map("updated_at")
-  deletedAt       DateTime?                @map("deleted_at")
-  line            Line                     @relation(fields: [lineId], references: [id], onDelete: Restrict)
-  machineSkills   OperatorMachineSkill[]
-  operationSkills OperatorOperationSkill[]
-  skillHistory    SkillRatingHistory[]
-  stations        BalancingStation[]
+  id                   Int                           @id @default(autoincrement())
+  epf                  String                        @unique @db.VarChar(20)
+  name                 String                        @db.VarChar(120)
+  callingName          String                        @map("calling_name") @db.VarChar(70)
+  grade                String                        @db.VarChar(3)
+  kind                 OperatorKind                  @default(ROSTER)
+  lineId               Int                           @map("line_id")
+  isActive             Boolean                       @default(true) @map("is_active")
+  createdAt            DateTime                      @default(now()) @map("created_at")
+  updatedAt            DateTime                      @updatedAt @map("updated_at")
+  deletedAt            DateTime?                     @map("deleted_at")
+  line                 Line                          @relation(fields: [lineId], references: [id], onDelete: Restrict)
+  machineSkills        OperatorMachineSkill[]
+  operationSkills      OperatorOperationSkill[]
+  skillHistory         SkillRatingHistory[]
+  stations             BalancingStation[]
+  styleOperationSkills OperatorStyleOperationSkill[]
+  assessments          SkillAssessment[]
 
   @@index([lineId])
   @@index([deletedAt])
@@ -197,17 +205,19 @@ model OperationGrade {
 
 /// A generic operation family rated in the skill matrix (not a style's bulletin operation).
 model SkillOperation {
-  id        Int                      @id @default(autoincrement())
-  gradeId   Int                      @map("grade_id")
-  name      String                   @db.VarChar(160)
-  sortOrder Int                      @default(0) @map("sort_order")
-  isActive  Boolean                  @default(true) @map("is_active")
-  createdAt DateTime                 @default(now()) @map("created_at")
-  updatedAt DateTime                 @updatedAt @map("updated_at")
-  deletedAt DateTime?                @map("deleted_at")
-  grade     OperationGrade           @relation(fields: [gradeId], references: [id], onDelete: Restrict)
-  ratings   OperatorOperationSkill[]
-  history   SkillRatingHistory[]
+  id                Int                      @id @default(autoincrement())
+  gradeId           Int                      @map("grade_id")
+  name              String                   @db.VarChar(160)
+  sortOrder         Int                      @default(0) @map("sort_order")
+  isActive          Boolean                  @default(true) @map("is_active")
+  /// false keeps the operation in the master but leaves it out of the skill matrix.
+  showInSkillMatrix Boolean                  @default(true) @map("show_in_skill_matrix")
+  createdAt         DateTime                 @default(now()) @map("created_at")
+  updatedAt         DateTime                 @updatedAt @map("updated_at")
+  deletedAt         DateTime?                @map("deleted_at")
+  grade             OperationGrade           @relation(fields: [gradeId], references: [id], onDelete: Restrict)
+  ratings           OperatorOperationSkill[]
+  history           SkillRatingHistory[]
 
   @@unique([gradeId, name])
   @@index([deletedAt])
@@ -277,28 +287,31 @@ enum UserRole {
 /// People who sign in to LineIQ. Passwords are bcrypt hashes. A session token issued before
 /// lastSignoutAt is no longer accepted, so signing out ends every session of the user.
 model User {
-  id                    Int                  @id @default(autoincrement())
-  username              String               @unique @db.VarChar(40)
+  id                    Int                      @id @default(autoincrement())
+  username              String                   @unique @db.VarChar(40)
   /// Sign-in name, stored trimmed and lower-case. Null only for accounts made before email sign-in.
-  email                 String?              @unique @db.VarChar(254)
-  passwordHash          String               @map("password_hash") @db.VarChar(72)
-  factoryId             Int?                 @map("factory_id")
-  role                  UserRole             @default(USER)
-  isActive              Boolean              @default(true) @map("is_active")
-  lastLoginAt           DateTime?            @map("last_login_at")
-  lastSignoutAt         DateTime?            @map("last_signout_at")
-  createdAt             DateTime             @default(now()) @map("created_at")
-  updatedAt             DateTime             @updatedAt @map("updated_at")
-  deletedAt             DateTime?            @map("deleted_at")
-  factory               Factory?             @relation(fields: [factoryId], references: [id], onDelete: Restrict)
+  email                 String?                  @unique @db.VarChar(254)
+  passwordHash          String                   @map("password_hash") @db.VarChar(72)
+  factoryId             Int?                     @map("factory_id")
+  role                  UserRole                 @default(USER)
+  isActive              Boolean                  @default(true) @map("is_active")
+  lastLoginAt           DateTime?                @map("last_login_at")
+  lastSignoutAt         DateTime?                @map("last_signout_at")
+  createdAt             DateTime                 @default(now()) @map("created_at")
+  updatedAt             DateTime                 @updatedAt @map("updated_at")
+  deletedAt             DateTime?                @map("deleted_at")
+  factory               Factory?                 @relation(fields: [factoryId], references: [id], onDelete: Restrict)
   imports               ImportBatch[]
   confirmedSequences    Style[]
-  confirmedEfficiencies FactorySettings[]    @relation("EfficiencyConfirmedBy")
-  createdSettings       FactorySettings[]    @relation("SettingsCreatedBy")
+  confirmedEfficiencies FactorySettings[]        @relation("EfficiencyConfirmedBy")
+  createdSettings       FactorySettings[]        @relation("SettingsCreatedBy")
   settingChanges        SettingChange[]
   permissions           UserPagePermission[]
-  createdPlans          BalancingPlan[]      @relation("PlanCreatedBy")
-  planEvents            PlanEvent[]          @relation("PlanEventBy")
+  createdPlans          BalancingPlan[]          @relation("PlanCreatedBy")
+  planEvents            PlanEvent[]              @relation("PlanEventBy")
+  assessmentsMade       SkillAssessment[]        @relation("AssessmentBy")
+  assessmentsReviewed   SkillAssessment[]        @relation("AssessmentReviewedBy")
+  assessmentComments    SkillAssessmentComment[]
 
   @@index([factoryId])
   @@index([deletedAt])
@@ -378,38 +391,39 @@ model LineMachine {
 /// keeps the id of the version it used, so later changes never alter past results.
 /// Percentages are whole numbers (80 = 80 %).
 model FactorySettings {
-  id                         Int             @id @default(autoincrement())
-  factoryId                  Int             @map("factory_id")
+  id                         Int               @id @default(autoincrement())
+  factoryId                  Int               @map("factory_id")
   /// 1, 2, 3… per factory.
   version                    Int
   // shift
-  hoursPerDay                Decimal         @default(9) @map("hours_per_day") @db.Decimal(4, 2)
-  breakMinutes               Int             @default(0) @map("break_minutes") @db.SmallInt
+  hoursPerDay                Decimal           @default(9) @map("hours_per_day") @db.Decimal(4, 2)
+  breakMinutes               Int               @default(0) @map("break_minutes") @db.SmallInt
   // planning
-  planEfficiency             Int             @default(80) @map("plan_efficiency") @db.SmallInt
+  planEfficiency             Int               @default(80) @map("plan_efficiency") @db.SmallInt
   /// Ramp-up ladder: % of the target reached on day 1, 2, 3… of a new style.
-  rampUp                     Json            @map("ramp_up")
+  rampUp                     Json              @map("ramp_up")
   // skill-level planning efficiency (% of standard)
-  effLevel1                  Int             @default(30) @map("eff_level_1") @db.SmallInt
-  effLevel2                  Int             @default(50) @map("eff_level_2") @db.SmallInt
-  effLevel3                  Int             @default(70) @map("eff_level_3") @db.SmallInt
-  effLevel4                  Int             @default(85) @map("eff_level_4") @db.SmallInt
-  effConfirmedAt             DateTime?       @map("eff_confirmed_at")
-  effConfirmedById           Int?            @map("eff_confirmed_by_id")
+  effLevel1                  Int               @default(30) @map("eff_level_1") @db.SmallInt
+  effLevel2                  Int               @default(50) @map("eff_level_2") @db.SmallInt
+  effLevel3                  Int               @default(70) @map("eff_level_3") @db.SmallInt
+  effLevel4                  Int               @default(85) @map("eff_level_4") @db.SmallInt
+  effConfirmedAt             DateTime?         @map("eff_confirmed_at")
+  effConfirmedById           Int?              @map("eff_confirmed_by_id")
   // balancing rule defaults (a run may override them)
-  minSkillLevel              Int             @default(2) @map("min_skill_level") @db.SmallInt
-  maxOpsPerOperator          Int             @default(4) @map("max_ops_per_operator") @db.SmallInt
-  maxMachineTypesPerOperator Int             @default(2) @map("max_machine_types_per_operator") @db.SmallInt
-  maxOperatorsPerOperation   Int             @default(3) @map("max_operators_per_operation") @db.SmallInt
+  minSkillLevel              Int               @default(2) @map("min_skill_level") @db.SmallInt
+  maxOpsPerOperator          Int               @default(4) @map("max_ops_per_operator") @db.SmallInt
+  maxMachineTypesPerOperator Int               @default(2) @map("max_machine_types_per_operator") @db.SmallInt
+  maxOperatorsPerOperation   Int               @default(3) @map("max_operators_per_operation") @db.SmallInt
   /// Smallest useful share of an operator's time on one operation, in minutes per hour.
-  minShareMinutes            Int             @default(6) @map("min_share_minutes") @db.SmallInt
-  createdAt                  DateTime        @default(now()) @map("created_at")
-  createdById                Int?            @map("created_by_id")
-  factory                    Factory         @relation(fields: [factoryId], references: [id], onDelete: Restrict)
-  effConfirmedBy             User?           @relation("EfficiencyConfirmedBy", fields: [effConfirmedById], references: [id], onDelete: Restrict)
-  createdBy                  User?           @relation("SettingsCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  minShareMinutes            Int               @default(6) @map("min_share_minutes") @db.SmallInt
+  createdAt                  DateTime          @default(now()) @map("created_at")
+  createdById                Int?              @map("created_by_id")
+  factory                    Factory           @relation(fields: [factoryId], references: [id], onDelete: Restrict)
+  effConfirmedBy             User?             @relation("EfficiencyConfirmedBy", fields: [effConfirmedById], references: [id], onDelete: Restrict)
+  createdBy                  User?             @relation("SettingsCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   changes                    SettingChange[]
   balancingPlans             BalancingPlan[]
+  assessments                SkillAssessment[]
 
   @@unique([factoryId, version])
   @@index([effConfirmedById])
@@ -548,4 +562,118 @@ model PlanEvent {
   @@index([planId, at])
   @@index([userId])
   @@map("plan_events")
+}
+
+// ---------------- operator skill assessment (mobile time studies) ----------------
+
+/// An operator's approved skill level on one bulletin operation of a style (operator × operation, M:M).
+/// Written only when a skill assessment is approved. No row means no skill.
+model OperatorStyleOperationSkill {
+  id           Int             @id @default(autoincrement())
+  operatorId   Int             @map("operator_id")
+  operationId  Int             @map("operation_id")
+  level        Int             @db.TinyInt
+  /// Performance % of the approving assessment: SMV × 60 ÷ average cycle seconds × 100.
+  performance  Decimal         @db.Decimal(6, 2)
+  assessedAt   DateTime        @map("assessed_at")
+  assessmentId Int             @unique @map("assessment_id")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+  operator     Operator        @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+  operation    Operation       @relation(fields: [operationId], references: [id], onDelete: Cascade)
+  assessment   SkillAssessment @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+
+  @@unique([operatorId, operationId])
+  @@index([operationId])
+  @@map("operator_style_operation_skills")
+}
+
+enum AssessmentType {
+  INITIAL
+  REASSESSMENT
+  TRAINEE
+}
+
+enum AssessmentStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// One time study of an operator on a bulletin operation. Figures are worked out by the API from the readings and
+/// the settings version stored with it, so a later settings change never rewrites an old result.
+model SkillAssessment {
+  id            Int                          @id @default(autoincrement())
+  /// ASM-YYMM-####
+  code          String                       @unique @db.VarChar(20)
+  /// UUID made by the phone: sending the same study twice updates it instead of making a copy.
+  clientId      String                       @unique @map("client_id") @db.VarChar(40)
+  operatorId    Int                          @map("operator_id")
+  operationId   Int                          @map("operation_id")
+  styleId       Int                          @map("style_id")
+  lineId        Int?                         @map("line_id")
+  type          AssessmentType               @default(REASSESSMENT)
+  status        AssessmentStatus             @default(DRAFT)
+  smv           Decimal                      @db.Decimal(8, 4)
+  readingCount  Int                          @map("reading_count") @db.SmallInt
+  avgSeconds    Decimal?                     @map("avg_seconds") @db.Decimal(8, 2)
+  minSeconds    Decimal?                     @map("min_seconds") @db.Decimal(8, 2)
+  maxSeconds    Decimal?                     @map("max_seconds") @db.Decimal(8, 2)
+  performance   Decimal?                     @db.Decimal(6, 2)
+  /// 0 = below the L1 cut-off (no skill).
+  proposedLevel Int                          @map("proposed_level") @db.TinyInt
+  /// Level on this operation when the study was saved (null = none).
+  previousLevel Int?                         @map("previous_level") @db.TinyInt
+  settingsId    Int                          @map("settings_id")
+  remarks       String?                      @db.VarChar(500)
+  assessedById  Int                          @map("assessed_by_id")
+  assessedAt    DateTime                     @default(now()) @map("assessed_at")
+  submittedAt   DateTime?                    @map("submitted_at")
+  reviewedById  Int?                         @map("reviewed_by_id")
+  reviewedAt    DateTime?                    @map("reviewed_at")
+  rejectReason  String?                      @map("reject_reason") @db.VarChar(500)
+  createdAt     DateTime                     @default(now()) @map("created_at")
+  updatedAt     DateTime                     @updatedAt @map("updated_at")
+  operator      Operator                     @relation(fields: [operatorId], references: [id], onDelete: Restrict)
+  operation     Operation                    @relation(fields: [operationId], references: [id], onDelete: Restrict)
+  style         Style                        @relation(fields: [styleId], references: [id], onDelete: Restrict)
+  line          Line?                        @relation(fields: [lineId], references: [id], onDelete: SetNull)
+  settings      FactorySettings              @relation(fields: [settingsId], references: [id], onDelete: Restrict)
+  assessedBy    User                         @relation("AssessmentBy", fields: [assessedById], references: [id], onDelete: Restrict)
+  reviewedBy    User?                        @relation("AssessmentReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  readings      SkillAssessmentReading[]
+  comments      SkillAssessmentComment[]
+  appliedSkill  OperatorStyleOperationSkill?
+
+  @@index([operatorId, operationId])
+  @@index([status])
+  @@index([assessedById])
+  @@index([assessedAt])
+  @@map("skill_assessments")
+}
+
+/// One timed cycle. Excluded readings are kept (struck through) but left out of the figures.
+model SkillAssessmentReading {
+  id           Int             @id @default(autoincrement())
+  assessmentId Int             @map("assessment_id")
+  seq          Int             @db.SmallInt
+  seconds      Decimal         @db.Decimal(8, 2)
+  excluded     Boolean         @default(false)
+  assessment   SkillAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  @@unique([assessmentId, seq])
+  @@map("skill_assessment_readings")
+}
+
+model SkillAssessmentComment {
+  id           Int             @id @default(autoincrement())
+  assessmentId Int             @map("assessment_id")
+  userId       Int             @map("user_id")
+  text         String          @db.VarChar(1000)
+  createdAt    DateTime        @default(now()) @map("created_at")
+  assessment   SkillAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  user         User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([assessmentId])
+  @@map("skill_assessment_comments")
 }
