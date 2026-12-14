@@ -150,7 +150,7 @@ export function SetupStep({ run, who }: StepProps) {
                     onClick={() => setSetup({ search: k })}
                     className={clsx(
                       'rounded-md px-3 py-1.5 text-left text-xs transition-all duration-200',
-                      on ? 'bg-white font-semibold text-brand-700 shadow-sm' : 'text-slate-600 hover:text-slate-900',
+                      on ? 'bg-surface font-semibold text-brand-700 shadow-sm' : 'text-slate-600 hover:text-slate-900',
                     )}
                   >
                     {o.label}
@@ -185,7 +185,7 @@ export function SetupStep({ run, who }: StepProps) {
                   title={`${o.id} · grade ${o.grade}`}
                   className={clsx(
                     'flex items-center gap-2 rounded-full border py-1 pl-1 pr-3 text-xs transition-all duration-200 active:scale-95',
-                    on ? 'border-slate-200 bg-white text-slate-800 hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-sm' : 'border-dashed border-slate-300 bg-slate-50 text-slate-400 opacity-80 hover:opacity-100',
+                    on ? 'border-slate-200 bg-surface text-slate-800 hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-sm' : 'border-dashed border-slate-300 bg-slate-50 text-slate-400 opacity-80 hover:opacity-100',
                   )}
                 >
                   <span className={clsx('grid h-6 w-6 place-items-center rounded-full text-[10px] font-semibold transition-colors duration-200', on ? 'bg-brand-100 text-brand-700' : 'bg-slate-200 text-slate-400')}>

@@ -344,7 +344,7 @@ function UserEditor({ user, users, pages }: { user: ManagedUser; users: ManagedU
                       </td>
                     </tr>
                     {list.map((p) => (
-                      <tr key={p.key} className={clsx('border-t border-slate-100', get(p.key, 'view') ? 'bg-white' : 'bg-white text-slate-400')}>
+                      <tr key={p.key} className={clsx('border-t border-slate-100', get(p.key, 'view') ? 'bg-surface' : 'bg-surface text-slate-400')}>
                         <td className="td font-medium">{p.label}</td>
                         {ACTIONS.map(({ key, label }) => (
                           <td key={key} className="td text-center">

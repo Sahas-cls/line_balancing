@@ -17,6 +17,7 @@
  *   DELETE /assessments/:id            the officer's own draft
  *
  * Permission page `skill-assessment`: view = read, add = record and submit studies, edit = approve or reject.
+ * Nobody reviews a study they recorded themselves, except ADMIN users.
  * Figures are always worked out here from the readings; numbers sent by the phone are never trusted.
  */
 import { randomBytes } from 'node:crypto';
@@ -32,6 +33,9 @@ import { cutoffsOf, studyFigures } from './calc.js';
 export const skillAssessmentRouter = Router();
 
 const PAGE = 'skill-assessment';
+
+/** Officers may not review their own studies; admins may. */
+const mayReviewOwn = (req: Request) => req.user?.role === 'ADMIN';
 /** Fewest included cycles a study needs before it can be submitted. */
 export const MIN_READINGS_TO_SUBMIT = 3;
 const TYPES = ['INITIAL', 'REASSESSMENT', 'TRAINEE'] as const;
@@ -140,7 +144,7 @@ function detailDto(r: DetailRow, req: Request) {
     comments: r.comments,
     /** What the signed-in user may do with it now. */
     actions: {
-      approve: r.status === 'PENDING' && !mine && can(req.user, PAGE, 'edit'),
+      approve: r.status === 'PENDING' && (!mine || mayReviewOwn(req)) && can(req.user, PAGE, 'edit'),
       edit: r.status === 'DRAFT' && mine && can(req.user, PAGE, 'add'),
       comment: can(req.user, PAGE, 'add') || can(req.user, PAGE, 'edit'),
     },
@@ -189,7 +193,7 @@ skillAssessmentRouter.get('/summary', requirePermission(PAGE, 'view'), async (re
     prisma.skillAssessment.count({ where: { ...mine, assessedAt: { gte: startOfDay } } }),
     prisma.skillAssessment.findMany({ where: mine, select: listSelect, orderBy: { updatedAt: 'desc' }, take: 6 }),
     can(req.user, PAGE, 'edit')
-      ? prisma.skillAssessment.count({ where: { ...scope, status: 'PENDING', assessedById: { not: req.user!.id } } })
+      ? prisma.skillAssessment.count({ where: { ...scope, status: 'PENDING', ...(mayReviewOwn(req) ? {} : { assessedById: { not: req.user!.id } }) } })
       : Promise.resolve(0),
   ]);
   const counts = (rows: { status: string; _count: number }[]) =>
@@ -548,7 +552,7 @@ skillAssessmentRouter.post('/assessments/:id/comments', requirePermission(PAGE, 
 async function loadForReview(req: Request, id: number) {
   const row = await loadDetail(req, id);
   if (row.status !== 'PENDING') throw new HttpError(409, `${row.code} is not waiting for approval`, 'WRONG_STATUS');
-  if (row.assessedBy.id === req.user!.id) throw new HttpError(403, 'You cannot review a study you recorded yourself', 'OWN_ASSESSMENT');
+  if (row.assessedBy.id === req.user!.id && !mayReviewOwn(req)) throw new HttpError(403, 'You cannot review a study you recorded yourself', 'OWN_ASSESSMENT');
   return row;
 }
 

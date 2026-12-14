@@ -1,7 +1,8 @@
-/** Sign-in and registration: a split screen with the sidebar's dark brand panel on the left and the form on the right. */
+/** Sign-in and registration: a split screen with a dark brand panel (photo, glows, a live-looking chart) on the left and the form on the right. */
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { AlertTriangle, ArrowRight, Eye, EyeOff, Gauge, Scale, ShieldCheck, Users } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Eye, EyeOff, Gauge, Moon, Scale, ShieldCheck, Sun, Users } from 'lucide-react';
+import { useTheme } from '@/lib/theme';
 import clsx from 'clsx';
 import { ApiError, errorMessage } from '@/lib/api';
 import { Spinner } from '@/components/ui';
@@ -23,52 +24,69 @@ function AuthLayout({ title, subtitle, children, footer }: { title: string; subt
   useEffect(() => {
     document.title = `${title} · LineIQ`;
   }, [title]);
+  const { dark, setTheme } = useTheme();
 
   return (
     <div className="flex min-h-screen flex-col lg:flex-row">
       {/* Below lg the panel becomes a banner above the form: brand and headline only. */}
-      <aside className="relative flex min-h-[15rem] flex-col justify-between gap-8 overflow-hidden bg-slate-950 px-6 pb-12 pt-6 sm:min-h-[18rem] sm:px-8 lg:w-1/2 lg:p-10">
-        <img src={authPanelPhoto} alt="" aria-hidden className="ken-burns pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-center" />
+      <aside className="relative flex min-h-[15rem] flex-col justify-between gap-8 overflow-hidden bg-ink-950 px-6 pb-12 pt-6 sm:min-h-[18rem] sm:px-8 lg:w-[52%] lg:p-12">
+        <img src={authPanelPhoto} alt="" aria-hidden className="ken-burns pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-center opacity-70" />
         {/* Darkens the left side and the bottom edge so the headline, feature list and footer stay readable. */}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-slate-950/85 via-slate-950/55 to-transparent" aria-hidden />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-slate-950/90 to-transparent" aria-hidden />
-        <div className="float-slow pointer-events-none absolute -left-24 -top-24 h-80 w-80 rounded-full bg-brand-600/30 blur-3xl" aria-hidden />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-ink-950/95 via-ink-950/70 to-ink-950/20" aria-hidden />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-ink-950 to-transparent" aria-hidden />
+        <div className="float-slow pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-[#4f46e5]/35 blur-3xl" aria-hidden />
+        <div className="float-slow-rev pointer-events-none absolute -bottom-32 right-0 h-80 w-80 rounded-full bg-[#c026d3]/20 blur-3xl" aria-hidden />
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgb(255_255_255/0.06)_1px,transparent_1px)] [background-size:24px_24px]" aria-hidden />
 
         <Brand />
 
         <div className="rise-in relative">
-          <h2 className="text-2xl font-semibold leading-tight tracking-tight text-white sm:text-3xl">
+          <div className="mb-4 hidden w-fit items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-ink-300 backdrop-blur lg:flex">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#34d399] shadow-[0_0_8px_#34d399]" aria-hidden />
+            Built for sewing lines
+          </div>
+          <h2 className="text-3xl font-bold leading-[1.1] tracking-tight text-white sm:text-4xl lg:text-5xl">
             Smarter line balancing
             <br />
-            <span className="bg-gradient-to-r from-brand-300 to-violet-300 bg-clip-text text-transparent">for every sewing line.</span>
+            <span className="gradient-pan bg-gradient-to-r from-[#a5b4fc] via-[#e879f9] to-[#a5b4fc] bg-clip-text text-transparent">for every sewing line.</span>
           </h2>
-          <ul className="stagger mt-8 hidden space-y-5 lg:block">
+          <LinePreview />
+          <ul className="stagger mt-8 hidden space-y-4 lg:block">
             {FEATURES.map(({ icon: Icon, title, body }) => (
-              <li key={title} className="flex gap-3">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/5 text-brand-300 ring-1 ring-white/10 transition-all duration-300 hover:scale-110 hover:bg-brand-500/20">
+              <li key={title} className="group flex gap-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/5 text-[#a5b4fc] ring-1 ring-white/10 backdrop-blur transition-all duration-300 group-hover:scale-110 group-hover:bg-[#6366f1]/25 group-hover:text-white group-hover:shadow-[0_0_20px_rgb(99_102_241/0.5)]">
                   <Icon className="h-4 w-4" aria-hidden />
                 </span>
                 <div>
-                  <div className="text-sm font-medium text-white">{title}</div>
-                  <div className="text-sm text-slate-400">{body}</div>
+                  <div className="text-sm font-semibold text-white">{title}</div>
+                  <div className="text-sm text-ink-400">{body}</div>
                 </div>
               </li>
             ))}
           </ul>
         </div>
 
-        <div className="relative hidden items-center gap-2 text-xs text-slate-500 lg:flex">
+        <div className="relative hidden items-center gap-2 text-xs text-ink-500 lg:flex">
           <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
           Sessions are private to this browser and end after 12 hours.
         </div>
       </aside>
 
       {/* On small screens the form sheet overlaps the banner's bottom edge with rounded corners. */}
-      <main className="relative -mt-6 flex flex-1 flex-col items-center rounded-t-3xl bg-slate-50 px-4 py-8 sm:px-8 sm:py-10 lg:mt-0 lg:w-1/2 lg:justify-center lg:rounded-none">
-        <div className="fade-in w-full max-w-sm">
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">{title}</h1>
+      <main className="relative -mt-6 flex flex-1 flex-col items-center overflow-hidden rounded-t-3xl bg-page px-4 py-8 sm:px-8 sm:py-10 lg:mt-0 lg:justify-center lg:rounded-none">
+        <div className="pointer-events-none absolute -right-32 -top-32 h-80 w-80 rounded-full bg-brand-500/10 blur-3xl" aria-hidden />
+        <button
+          className="absolute right-4 top-4 grid h-9 w-9 place-items-center rounded-xl border border-slate-200 bg-surface text-slate-500 shadow-sm transition hover:border-brand-300 hover:text-brand-600"
+          onClick={() => setTheme(dark ? 'light' : 'dark')}
+          aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
+          title={dark ? 'Light theme' : 'Dark theme'}
+        >
+          {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+        </button>
+        <div className="fade-in relative w-full max-w-sm">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
           <p className="mt-1 text-sm text-slate-500">{subtitle}</p>
-          <div className="card scale-in mt-6 p-6">{children}</div>
+          <div className="card scale-in mt-6 p-6 shadow-lift">{children}</div>
           <p className="mt-6 text-center text-sm text-slate-500">{footer}</p>
         </div>
       </main>
@@ -76,15 +94,39 @@ function AuthLayout({ title, subtitle, children, footer }: { title: string; subt
   );
 }
 
+/** A tiny animated station-load chart: bars settle around the target line, like a balanced line. */
+function LinePreview() {
+  const bars = [62, 78, 70, 92, 66, 74, 81, 69];
+  return (
+    <div className="mt-8 hidden w-full max-w-md rounded-2xl border border-white/10 bg-white/[0.04] p-4 backdrop-blur-md lg:block">
+      <div className="mb-3 flex items-center justify-between text-[11px] font-medium text-ink-400">
+        <span>Station load · Line 04</span>
+        <span className="rounded-full bg-[#10b981]/15 px-2 py-0.5 text-[#6ee7b7]">92% balanced</span>
+      </div>
+      <div className="relative flex h-24 items-end gap-2">
+        <div className="absolute inset-x-0 border-t border-dashed border-[#fb7185]/60" style={{ bottom: '84%' }} aria-hidden />
+        {bars.map((h, i) => (
+          <div key={i} className="flex h-full flex-1 items-end">
+            <div
+              className={clsx('bar-grow w-full rounded-t-md bg-gradient-to-t', i === 3 ? 'from-[#e11d48] to-[#fb7185]' : 'from-[#4f46e5] to-[#a78bfa]')}
+              style={{ height: `${h}%`, animationDelay: `${300 + i * 70}ms` }}
+            />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Brand({ dark = true }: { dark?: boolean }) {
   return (
-    <div className="relative flex items-center gap-2.5">
-      <div className="grid h-9 w-9 place-items-center rounded-lg bg-gradient-to-br from-brand-500 to-violet-500 text-white shadow-lg shadow-brand-600/30 transition-transform duration-300 hover:rotate-6 hover:scale-110">
-        <Scale className="h-4 w-4" aria-hidden />
+    <div className="relative flex items-center gap-3">
+      <div className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-[#6366f1] via-[#8b5cf6] to-[#d946ef] text-white shadow-lg shadow-[#4f46e5]/40 ring-1 ring-white/20 transition-transform duration-300 hover:rotate-6 hover:scale-110">
+        <Scale className="h-5 w-5" aria-hidden />
       </div>
       <div>
-        <div className={clsx('text-sm font-semibold', dark ? 'text-white' : 'text-slate-900')}>LineIQ</div>
-        <div className="text-[10px] uppercase tracking-wider text-slate-500">Line balancing</div>
+        <div className={clsx('text-base font-bold tracking-tight', dark ? 'text-white' : 'text-slate-900')}>LineIQ</div>
+        <div className="text-[10px] font-medium uppercase tracking-[0.14em] text-ink-400">Line balancing</div>
       </div>
     </div>
   );

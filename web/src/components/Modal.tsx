@@ -61,18 +61,19 @@ export function Modal({ title, onClose, children, footer, wide }: ModalProps) {
 
   return createPortal(
     <div
-      className={clsx('fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]', closing ? 'overlay-out' : 'overlay-in')}
+      className={clsx('fixed inset-0 z-[60] flex items-center justify-center bg-ink-950/45 p-4 backdrop-blur-sm', closing ? 'overlay-out' : 'overlay-in')}
       onMouseDown={(e) => e.target === e.currentTarget && animatedClose()}
     >
       <div
         ref={panel}
-        className={clsx('w-full rounded-xl bg-white shadow-2xl ring-1 ring-slate-900/5', closing ? 'scale-out' : 'scale-in', wide ? 'max-w-2xl' : 'max-w-md')}
+        className={clsx('relative w-full overflow-hidden rounded-2xl border border-slate-200/80 bg-surface shadow-2xl ring-1 ring-black/5', closing ? 'scale-out' : 'scale-in', wide ? 'max-w-2xl' : 'max-w-md')}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
       >
-        <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-5 py-4">
-          <h2 id={titleId} className="text-base font-semibold text-slate-900">
+        <span className="gradient-pan absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-brand-500 via-violet-500 to-fuchsia-500" aria-hidden />
+        <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-5 pb-4 pt-5">
+          <h2 id={titleId} className="text-lg font-semibold tracking-tight text-slate-900">
             {title}
           </h2>
           <button className="btn-ghost btn-sm group" onClick={animatedClose} aria-label="Close" tabIndex={-1}>
@@ -83,7 +84,7 @@ export function Modal({ title, onClose, children, footer, wide }: ModalProps) {
           {children}
         </div>
         {footer && (
-          <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-3" data-modal-footer>
+          <div className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3" data-modal-footer>
             {footer}
           </div>
         )}

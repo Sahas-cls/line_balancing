@@ -181,7 +181,7 @@ export function ResultsStep({ plan, goStep, select, openStation, run }: StepProp
           <SectionTitle title="Operation coverage" sub="Who does each operation and with what share" />
           <div className="scroll-thin max-h-[420px] overflow-auto">
             <table className="w-full">
-              <thead className="sticky top-0 bg-white">
+              <thead className="sticky top-0 bg-surface">
                 <tr className="border-b border-slate-100">
                   <th className="th">Op</th>
                   <th className="th">Operation</th>

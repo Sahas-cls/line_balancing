@@ -37,10 +37,10 @@ export function StationDrawer({ plan, select, pos, onClose }: StepProps & { pos:
 
   return createPortal(
     <div
-      className="overlay-in fixed inset-0 z-50 flex justify-end bg-slate-900/25 backdrop-blur-[1px]"
+      className="overlay-in fixed inset-0 z-50 flex justify-end bg-ink-950/25 backdrop-blur-[1px]"
       onMouseDown={(ev) => ev.target === ev.currentTarget && onClose()}
     >
-      <aside className="drawer-in flex h-full w-full max-w-md flex-col bg-white shadow-2xl" role="dialog" aria-label={`Station ${s.pos}`}>
+      <aside className="drawer-in flex h-full w-full max-w-md flex-col bg-surface shadow-2xl" role="dialog" aria-label={`Station ${s.pos}`}>
         <div className="flex items-start justify-between border-b border-slate-100 p-5">
           <div>
             <div className="text-xs font-medium text-slate-500">Station {stationLabel(s.pos)}</div>
@@ -279,7 +279,7 @@ function WhyBottleneck({
     <section
       className={clsx(
         'rise-in overflow-hidden rounded-xl border transition-[border-color,box-shadow,background-color] duration-300',
-        open ? 'border-rose-200 bg-white shadow-sm' : 'border-rose-100 bg-rose-50/40 hover:border-rose-200 hover:bg-rose-50/70',
+        open ? 'border-rose-200 bg-surface shadow-sm' : 'border-rose-100 bg-rose-50/40 hover:border-rose-200 hover:bg-rose-50/70',
       )}
     >
       <button

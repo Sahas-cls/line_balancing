@@ -33,7 +33,7 @@ export function Pagination({ page, pageSize, total, pageCount, onPage, onPageSiz
         </span>
         <label className="flex items-center gap-1.5 text-xs">
           Rows per page
-          <select className="rounded-md border border-slate-300 bg-white py-1 pl-2 pr-7 text-xs" value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))}>
+          <select className="rounded-lg border border-slate-200 bg-surface py-1 pl-2 pr-7 text-xs" value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))}>
             {PAGE_SIZES.map((n) => (
               <option key={n} value={n}>{n}</option>
             ))}
@@ -53,7 +53,7 @@ export function Pagination({ page, pageSize, total, pageCount, onPage, onPageSiz
                 key={p}
                 onClick={() => onPage(p)}
                 aria-current={p === page ? 'page' : undefined}
-                className={clsx('min-w-8 rounded-md px-2 py-1 text-xs font-medium tabular-nums', p === page ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100')}
+                className={clsx('min-w-8 rounded-lg px-2 py-1 text-xs font-semibold tabular-nums transition-all duration-150 active:scale-90', p === page ? 'bg-gradient-to-br from-brand-500 to-violet-600 text-white shadow-md shadow-brand-600/30' : 'text-slate-600 hover:bg-slate-100')}
               >
                 {p}
               </button>

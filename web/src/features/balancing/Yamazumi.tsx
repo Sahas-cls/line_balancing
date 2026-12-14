@@ -23,7 +23,7 @@ export function Yamazumi({ ev, onStation, height = 300 }: { ev: Evaluation; onSt
   const hline = (v: number, color: string, label: string) => (
     <g className="line-draw">
       <line x1={pad.l} x2={W - pad.r} y1={y(v)} y2={y(v)} stroke={color} strokeWidth={1.5} strokeDasharray="5 4" />
-      <text x={pad.l + 4} y={y(v) - 4} fontSize={10} fontWeight={600} fill={color} stroke="#fff" strokeWidth={3} paintOrder="stroke">
+      <text x={pad.l + 4} y={y(v) - 4} fontSize={10} fontWeight={600} fill={color} style={{ stroke: "rgb(var(--surface))" }} strokeWidth={3} paintOrder="stroke">
         {label} {fmt(v, 3)}
       </text>
     </g>
@@ -35,8 +35,8 @@ export function Yamazumi({ ev, onStation, height = 300 }: { ev: Evaluation; onSt
         <svg viewBox={`0 0 ${W} ${H}`} style={{ minWidth: Math.min(W, 900) }} className="w-full" role="img" aria-label="Station load chart">
           {ticks.map((t) => (
             <g key={t}>
-              <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke="#f1f5f9" />
-              <text x={pad.l - 6} y={y(t) + 3} textAnchor="end" fontSize={10} fill="#94a3b8">
+              <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} style={{ stroke: "rgb(var(--slate-100))" }} />
+              <text x={pad.l - 6} y={y(t) + 3} textAnchor="end" fontSize={10} style={{ fill: "rgb(var(--slate-400))" }}>
                 {fmt(t, 2)}
               </text>
             </g>
@@ -81,10 +81,10 @@ export function Yamazumi({ ev, onStation, height = 300 }: { ev: Evaluation; onSt
                     </rect>
                   );
                 })}
-                <text x={x + w / 2} y={H - pad.b + 14} textAnchor="middle" fontSize={11} fill={isB ? '#e11d48' : '#475569'} fontWeight={isB ? 700 : 500}>
+                <text x={x + w / 2} y={H - pad.b + 14} textAnchor="middle" fontSize={11} style={{ fill: isB ? "#e11d48" : "rgb(var(--slate-600))" }} fontWeight={isB ? 700 : 500}>
                   {s.pos}
                 </text>
-                <text x={x + w / 2} y={H - pad.b + 26} textAnchor="middle" fontSize={9} fill="#94a3b8">
+                <text x={x + w / 2} y={H - pad.b + 26} textAnchor="middle" fontSize={9} style={{ fill: "rgb(var(--slate-400))" }}>
                   {name.split(' ').pop()?.slice(0, 7)}
                 </text>
               </g>

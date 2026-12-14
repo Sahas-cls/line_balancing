@@ -249,14 +249,14 @@ function Balancing({ picker }: { picker: React.ReactNode }) {
                 onClick={() => goStep(n)}
                 className={clsx(
                   'group flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-all duration-200 active:scale-[0.98]',
-                  cur ? 'border-brand-300 bg-white shadow-soft ring-1 ring-brand-200' : 'border-transparent bg-slate-100/70 hover:-translate-y-0.5 hover:bg-white hover:shadow-soft',
+                  cur ? 'border-brand-300 bg-surface shadow-soft ring-1 ring-brand-200' : 'border-transparent bg-slate-100/70 hover:-translate-y-0.5 hover:bg-surface hover:shadow-soft',
                 )}
                 aria-current={cur ? 'step' : undefined}
               >
                 <span
                   className={clsx(
                     'grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-semibold transition-colors duration-300',
-                    cur ? 'pulse-ring bg-brand-600 text-white' : done ? 'bg-emerald-500 text-white' : 'bg-white text-slate-500 ring-1 ring-slate-200 group-hover:ring-brand-300',
+                    cur ? 'pulse-ring bg-brand-600 text-white' : done ? 'bg-emerald-500 text-white' : 'bg-surface text-slate-500 ring-1 ring-slate-200 group-hover:ring-brand-300',
                   )}
                 >
                   {done ? <Check className="pop h-3.5 w-3.5" aria-hidden /> : n}
@@ -282,7 +282,7 @@ function Balancing({ picker }: { picker: React.ReactNode }) {
                 onClick={() => select(p.id)}
                 className={clsx(
                   'flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs transition-all duration-200 active:scale-95',
-                  on ? 'border-brand-400 bg-brand-50 text-brand-800 shadow-sm ring-1 ring-brand-200' : 'border-slate-200 bg-white text-slate-600 hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-soft',
+                  on ? 'border-brand-400 bg-brand-50 text-brand-800 shadow-sm ring-1 ring-brand-200' : 'border-slate-200 bg-surface text-slate-600 hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-soft',
                 )}
                 aria-pressed={on}
               >
@@ -346,8 +346,8 @@ function RunProgress({ stage }: { stage: number }) {
   const limit = SEARCH_OPTIONS[search].seconds;
   const steps = ['Building the model from today’s data', 'Searching allocations (OR-Tools CP-SAT)', 'Ordering stations along the line'];
   return (
-    <div className="overlay-in fixed inset-0 z-[70] grid place-items-center bg-slate-900/50 p-4 backdrop-blur-sm">
-      <div className="scale-in w-full max-w-sm overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/5" role="status" aria-live="polite">
+    <div className="overlay-in fixed inset-0 z-[70] grid place-items-center bg-ink-950/50 p-4 backdrop-blur-sm">
+      <div className="scale-in w-full max-w-sm overflow-hidden rounded-2xl bg-surface shadow-2xl ring-1 ring-slate-900/5" role="status" aria-live="polite">
         <div className="relative h-1 overflow-hidden bg-brand-100">
           <div
             className="h-full rounded-full bg-gradient-to-r from-brand-400 via-violet-500 to-brand-500 transition-[width] duration-100 ease-linear"

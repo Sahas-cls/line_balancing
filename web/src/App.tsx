@@ -32,18 +32,7 @@ export function App() {
         <Route path="/balance" element={<RequirePage page="line-balancing"><BalancingPage /></RequirePage>} />
         <Route path="/assessments" element={<RequirePage page="skill-assessment"><SkillAssessmentPage /></RequirePage>} />
         <Route path="/users" element={<RequirePage page="admin"><UserAccessPage /></RequirePage>} />
-        <Route
-          path="*"
-          element={
-            <div className="card">
-              <EmptyState
-                title="Page not found"
-                body="This page does not exist yet."
-                action={<Link className="btn-primary" to={masterPath('factories')}>Go to Master setup</Link>}
-              />
-            </div>
-          }
-        />
+        <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
   );
@@ -66,6 +55,25 @@ function Home() {
   return (
     <div className="card">
       <EmptyState title="No pages yet" body="Your account does not have access to any page yet. Ask an administrator to grant it." />
+    </div>
+  );
+}
+
+function NotFound() {
+  return (
+    <div className="card relative overflow-hidden px-6 py-16 text-center">
+      <div className="pointer-events-none absolute left-1/2 top-0 h-64 w-[36rem] -translate-x-1/2 rounded-full bg-brand-500/10 blur-3xl" aria-hidden />
+      <div className="gradient-pan pop relative bg-gradient-to-r from-brand-500 via-violet-500 to-fuchsia-500 bg-clip-text text-[96px] font-black leading-none tracking-tighter text-transparent sm:text-[140px]">
+        404
+      </div>
+      <h1 className="relative mt-2 text-xl font-bold text-slate-900">This station is empty</h1>
+      <p className="relative mx-auto mt-2 max-w-md text-sm text-slate-500">
+        The page you are looking for does not exist, or it moved. Press <span className="kbd">Ctrl</span> <span className="kbd">K</span> to jump anywhere.
+      </p>
+      <div className="relative mt-6 flex justify-center gap-2">
+        <button className="btn-secondary" onClick={() => history.back()}>Go back</button>
+        <Link className="btn-primary" to="/">Take me home</Link>
+      </div>
     </div>
   );
 }

@@ -175,3 +175,6 @@ db-backups/
 solver/.venv/
 __pycache__/
 .pytest_cache/
+
+# Mobile app is kept out of this repository
+/mobile/

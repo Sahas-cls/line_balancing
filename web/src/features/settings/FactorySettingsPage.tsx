@@ -280,7 +280,7 @@ function SettingsForm({ factoryId }: { factoryId: number }) {
       <VersionHistory versions={d.versions} />
 
       {!ro && (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 backdrop-blur lg:pl-60">
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-surface/95 backdrop-blur lg:pl-[var(--sidebar-w)] transition-[padding] duration-300">
           <div className="mx-auto flex max-w-[1500px] flex-wrap items-center gap-3 px-4 py-3 lg:px-8">
             <span className="flex-1 text-sm text-slate-600">
               {changed.length

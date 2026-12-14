@@ -132,7 +132,7 @@ function DropZone({ onUploaded }: { onUploaded: (d: ImportDetail) => void }) {
     <div className="mb-6">
       <label
         className={clsx(
-          'flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed bg-white px-6 py-10 text-center transition',
+          'flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed bg-surface px-6 py-10 text-center transition',
           over ? 'border-brand-500 bg-brand-50/50' : 'border-slate-300 hover:border-brand-400 hover:bg-brand-50/30',
           upload.isPending && 'pointer-events-none opacity-70',
         )}

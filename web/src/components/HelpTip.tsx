@@ -67,7 +67,7 @@ export function HelpTip({ title, children, className }: { title?: ReactNode; chi
           <div
             id={id}
             role="tooltip"
-            className="fade-in pointer-events-none fixed z-[90] rounded-lg bg-slate-900 px-3 py-2.5 text-left text-xs font-normal normal-case leading-relaxed tracking-normal text-slate-200 shadow-xl ring-1 ring-white/10"
+            className="fade-in pointer-events-none fixed z-[90] rounded-lg bg-ink-900 px-3 py-2.5 text-left text-xs font-normal normal-case leading-relaxed tracking-normal text-ink-200 shadow-xl ring-1 ring-white/10"
             style={{ left: pos.left, top: pos.top, width: WIDTH, transform: pos.below ? undefined : 'translateY(-100%)' }}
           >
             {title && <div className="mb-1 font-semibold text-white">{title}</div>}
@@ -81,5 +81,5 @@ export function HelpTip({ title, children, className }: { title?: ReactNode; chi
 
 /** A formula line inside a tooltip. */
 export const TipFormula = ({ children }: { children: ReactNode }) => (
-  <div className="mt-1.5 rounded bg-white/10 px-2 py-1 font-mono text-[11px] text-sky-200">{children}</div>
+  <div className="mt-1.5 rounded bg-white/10 px-2 py-1 font-mono text-[11px] text-[#bae6fd]">{children}</div>
 );

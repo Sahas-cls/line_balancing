@@ -22,8 +22,8 @@ const ICON = {
   error: <AlertTriangle className="h-3.5 w-3.5" aria-hidden />,
   info: <Info className="h-3.5 w-3.5" aria-hidden />,
 };
-const ICON_BG = { success: 'bg-emerald-500/20 text-emerald-300', error: 'bg-rose-500/20 text-rose-300', info: 'bg-brand-500/25 text-brand-200' };
-const BAR = { success: 'bg-emerald-400', error: 'bg-rose-400', info: 'bg-brand-300' };
+const ICON_BG = { success: 'bg-emerald-500/20 text-[#6ee7b7]', error: 'bg-rose-500/20 text-[#fda4af]', info: 'bg-[#6366f1]/25 text-[#c7d2fe]' };
+const BAR = { success: 'bg-[#34d399]', error: 'bg-[#fb7185]', info: 'bg-[#a5b4fc]' };
 const LEAVE_MS = 200;
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -58,7 +58,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <div
               key={t.id}
               className={clsx(
-                'group pointer-events-auto relative flex items-center gap-3 overflow-hidden rounded-xl bg-slate-900/95 px-4 py-3 text-sm text-white shadow-xl ring-1 ring-white/10 backdrop-blur',
+                'group pointer-events-auto relative flex items-center gap-3 overflow-hidden rounded-2xl bg-ink-900/95 px-4 py-3 text-sm text-white shadow-2xl shadow-ink-950/30 ring-1 ring-white/10 backdrop-blur-xl',
                 t.leaving ? 'toast-out' : 'toast-in',
               )}
               role="status"
@@ -67,7 +67,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <span className="flex-1">{t.message}</span>
               {t.onUndo && (
                 <button
-                  className="rounded-md px-2 py-0.5 text-xs font-semibold text-brand-300 transition hover:bg-white/10 active:scale-95"
+                  className="rounded-md px-2 py-0.5 text-xs font-semibold text-[#a5b4fc] transition hover:bg-white/10 active:scale-95"
                   onClick={() => {
                     dismiss(t.id);
                     t.onUndo!();
@@ -76,7 +76,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   Undo
                 </button>
               )}
-              <button className="rounded p-0.5 text-slate-500 opacity-0 transition hover:text-white group-hover:opacity-100" onClick={() => dismiss(t.id)} aria-label="Dismiss">
+              <button className="rounded p-0.5 text-ink-400 opacity-0 transition hover:text-white group-hover:opacity-100" onClick={() => dismiss(t.id)} aria-label="Dismiss">
                 <X className="h-3.5 w-3.5" aria-hidden />
               </button>
               {/* Time left before it closes. */}

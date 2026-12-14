@@ -6,7 +6,12 @@ import { ApiError } from '@/lib/api';
 import { ToastProvider } from '@/components/toast';
 import { handleSessionEnded, ME_KEY } from '@/features/auth/auth-api';
 import { App } from './App';
+import '@fontsource-variable/inter';
+import './theme.css';
 import './index.css';
+import { installInteractions } from '@/components/interactions';
+
+installInteractions();
 
 // A 401 anywhere means the session ended (expired, or signed out elsewhere): go back to the sign-in page.
 const onError = (error: unknown) => {

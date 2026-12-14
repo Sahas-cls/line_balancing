@@ -169,7 +169,7 @@ export function SkillMatrixPage() {
     machines.length * W.machine +
     operationCount * W.operation +
     (1 + grades.length) * W.ability;
-  const stickyCls = "sticky z-10 overflow-hidden bg-white group-hover:bg-slate-50";
+  const stickyCls = "sticky z-10 overflow-hidden bg-surface group-hover:bg-slate-50";
   // Shadow on the last sticky column, so it is clear the rest scrolls underneath.
   const stickyEdge = "shadow-[4px_0_6px_-4px_rgba(15,23,42,0.18)]";
 

@@ -418,7 +418,7 @@ function Editor({ data, onReload }: { data: SequenceData; onReload: () => void }
             </SortableContext>
             <DragOverlay>
               {dragging != null && (
-                <div className="flex items-center gap-2 rounded-lg border border-brand-300 bg-white px-3 py-2 text-sm shadow-lg">
+                <div className="flex items-center gap-2 rounded-lg border border-brand-300 bg-surface px-3 py-2 text-sm shadow-lg">
                   <GripVertical className="h-4 w-4 text-brand-500" aria-hidden />
                   <span className="font-mono text-xs">{byId.get(dragging)!.opNo}</span>
                   <span className="truncate font-medium text-slate-800">{byId.get(dragging)!.name}</span>
@@ -541,7 +541,7 @@ const Row = memo(function Row({ op, position, total, was, selected, moved, match
       className={clsx(
         GRID,
         'border-b border-slate-100 px-3 py-1 text-sm',
-        selected ? 'bg-brand-50' : current ? 'bg-amber-100' : match ? 'bg-amber-50' : op.unplaced ? 'bg-rose-50/40' : 'bg-white',
+        selected ? 'bg-brand-50' : current ? 'bg-amber-100' : match ? 'bg-amber-50' : op.unplaced ? 'bg-rose-50/40' : 'bg-surface',
         (isDragging || dimmed) && 'opacity-40',
       )}
     >

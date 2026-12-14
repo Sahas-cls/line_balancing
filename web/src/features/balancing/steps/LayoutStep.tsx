@@ -203,7 +203,7 @@ export function LayoutStep({ plan, select, openStation, drawerPos }: StepProps &
                   draggable
                   onDragStart={(e) => start(e, { kind: 'emp', emp: o.id, from: 0 })}
                   onDragEnd={end}
-                  className="flex cursor-grab items-center gap-2 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs active:cursor-grabbing"
+                  className="flex cursor-grab items-center gap-2 rounded-lg border border-slate-200 bg-surface px-2 py-1.5 text-xs active:cursor-grabbing"
                 >
                   <GripVertical className="h-3.5 w-3.5 text-slate-400" aria-hidden />
                   <span className="grid h-6 w-6 place-items-center rounded-full bg-slate-100 text-[10px] font-semibold">{o.grade}</span>
@@ -217,9 +217,9 @@ export function LayoutStep({ plan, select, openStation, drawerPos }: StepProps &
           )}
         </section>
 
-        <section className="rounded-xl bg-slate-900 p-4 text-xs text-slate-300">
+        <section className="rounded-xl bg-gradient-to-br from-ink-900 to-ink-850 p-4 text-xs text-ink-300 ring-1 ring-white/5">
           <div className="mb-1 flex items-center gap-2 font-semibold text-white">
-            <Zap className="h-3.5 w-3.5 text-amber-300" aria-hidden /> Tips
+            <Zap className="h-3.5 w-3.5 text-[#fcd34d]" aria-hidden /> Tips
           </div>
           Click a station for the best replacement candidates, ranked by line output. Drag an operation by its row to move it: stations that can't take it turn red. Ctrl+Z undoes any change.
         </section>
@@ -272,7 +272,7 @@ function StationCard({ s, ev, selected, dragOver, rejected, draggingOp, onOpen, 
       tabIndex={0}
       aria-label={`Station ${s.pos}${e ? `, ${e.name}` : ', no operator'}`}
       className={clsx(
-        'group relative cursor-pointer rounded-xl border bg-white p-3 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lift focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
+        'group relative cursor-pointer rounded-xl border bg-surface p-3 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lift focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
         isB ? 'border-rose-300 ring-1 ring-rose-200' : 'border-slate-200 hover:border-brand-300',
         selected && 'ring-2 ring-brand-400',
         dragOver === 'ok' && 'scale-[1.03] border-brand-400 bg-brand-50/60 shadow-lift ring-2 ring-brand-300',
@@ -314,7 +314,7 @@ function StationCard({ s, ev, selected, dragOver, rejected, draggingOp, onOpen, 
           onDragStart={(ev) => onDragStart(ev, e.id)}
           onDragEnd={onDragEnd}
           onClick={(ev) => ev.stopPropagation()}
-          className="mb-2 flex cursor-grab items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 transition-all duration-150 hover:border-brand-300 hover:bg-white hover:shadow-sm active:scale-95 active:cursor-grabbing"
+          className="mb-2 flex cursor-grab items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 transition-all duration-150 hover:border-brand-300 hover:bg-surface hover:shadow-sm active:scale-95 active:cursor-grabbing"
           title="Drag onto another station to swap"
         >
           <GripVertical className="h-3.5 w-3.5 text-slate-400" aria-hidden />
